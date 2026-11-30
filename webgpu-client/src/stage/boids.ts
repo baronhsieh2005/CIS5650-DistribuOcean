@@ -1,4 +1,4 @@
-import computeShaderSource from '../shaders/boids.wgsl?raw';
+import { localBoidsComputeSrc } from '../shaders/shaders';
 import {
   DEFAULT_BOIDS, GRID_CELLS, MAX_BOIDS, MAX_SCAN_BLOCK_COUNT, MAX_SORT_SIZE,
   RADIX_PASSES, SCAN_BLOCK_SIZE, WORKGROUP_SIZE,
@@ -56,7 +56,7 @@ export class LocalBoids {
     });
     this.computeGroups = [this.makeGroup(computeLayout, this.boidsA, this.boidsB), this.makeGroup(computeLayout, this.boidsB, this.boidsA)];
     const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [computeLayout] });
-    const module = device.createShaderModule({ label: 'local boids compute', code: computeShaderSource });
+    const module = device.createShaderModule({ label: 'local boids compute', code: localBoidsComputeSrc });
     const entryPoints = [
       'initialize', 'assignPairs', 'radixABMap', 'radixBAMap',
       'scanBlocks', 'scanBlockSums', 'addBlockSums',

@@ -9,6 +9,11 @@
 #include "glint.h"
 #endif
 #include "utilityCore.hpp"
+#if DISTRIBUOCEAN_ENABLE_NETWORK
+#include "network/networkHost.hpp"
+#include "network/networkPacketCamera.hpp"
+#include "network/networkReference.hpp"
+#endif
 
 #include <cmath>
 #include <chrono>
@@ -96,7 +101,7 @@ std::vector<uint32_t *> hostNewRanksByPhone;
 
 std::vector<std::unique_ptr<std::binary_semaphore>> phone_packet_ready_semaphore;
 std::vector<std::thread> phone_packet_send_threads;
-bool stop_phone_packet_send_loop = false;
+std::atomic<bool> stop_phone_packet_send_loop{false};
 Boids::UpdateBoidData **host_phone_update_packets = nullptr;
 Boids::NewBoidData **host_phone_new_packets = nullptr;
 uint32_t *host_phone_update_payload_lengths = nullptr;
@@ -107,6 +112,10 @@ cudaEvent_t phone_packet_payloads_ready_event = nullptr;
 std::vector<Boids::CameraCullData> queuedNetworkCameras;
 std::unique_ptr<bool[]> queuedNetworkCameraChanged;
 uint32_t queuedNetworkPhoneCount = 0;
+#if DISTRIBUOCEAN_ENABLE_NETWORK
+std::vector<Boids::CameraCullData> hostPacketCameras;
+uint32_t hostPacketSequence = 0;
+#endif
 
 #if DEBUG_NETWORK_PIPELINE_TIMINGS
 enum NetworkTimingEvent {
@@ -153,10 +162,7 @@ void Boids::initializeNetworkPhones(const CameraCullData *cameras, uint32_t phon
 #endif
   }
   if (!phone_packet_send_threads.empty()) {
-    stop_phone_packet_send_loop = true;
-    for (const auto &semaphore : phone_packet_ready_semaphore) {
-      semaphore->release();
-    }
+    Boids::stopPhoneNetworkSendLoops();
     for (std::thread &thread : phone_packet_send_threads) {
       thread.join();
     }
@@ -358,7 +364,7 @@ void Boids::initializeNetworkPhones(const CameraCullData *cameras, uint32_t phon
     cudaMalloc((void **)&hostBoidNewPackets[phoneIndex],
       MAX_BOIDS_PER_PHONE * sizeof(Boids::NewBoidData));
     cudaMalloc((void **)&hostPacketEpochsByPhone[phoneIndex], MAX_BOIDS_PER_PHONE * sizeof(uint32_t));
-    cudaMemsetAsync(hostPacketEpochsByPhone[phoneIndex], 0, MAX_BOIDS_PER_PHONE * sizeof(uint32_t), network_stream);
+    cudaMemsetAsync(hostPacketEpochsByPhone[phoneIndex], 0xFF, MAX_BOIDS_PER_PHONE * sizeof(uint32_t), network_stream);
     cudaMalloc((void **)&hostBoidIdBySlotInPacket[phoneIndex], MAX_BOIDS_PER_PHONE * sizeof(uint32_t));
     cudaMemsetAsync(hostBoidIdBySlotInPacket[phoneIndex], 0xFF, MAX_BOIDS_PER_PHONE * sizeof(uint32_t), network_stream);
     cudaMalloc((void **)&hostFreeSlotFlagsByPhone[phoneIndex], MAX_BOIDS_PER_PHONE * sizeof(uint8_t));
@@ -976,19 +982,98 @@ void Boids::requestNetworkPacket(const CameraCullData *cameras, bool *cameraChan
 }
 
 void Boids::stopNetworkPacketCreationLoop() {
+  std::lock_guard<std::mutex> lock(ready_request_network_packet_lock);
   stop_network_packet_creation_loop = true;
-  ready_create_network_packet_semaphore.release();
+  if (ready_request_network_packet) {
+    ready_request_network_packet = false;
+    ready_create_network_packet_semaphore.release();
+  }
 }
 
 void Boids::stopPhoneNetworkSendLoops() {
-  stop_phone_packet_send_loop = true;
+  if (network_data_done_sending_latch != nullptr) {
+    network_data_done_sending_latch->wait();
+  }
+  if (stop_phone_packet_send_loop.exchange(true)) {
+    return;
+  }
   for (const auto &semaphore : phone_packet_ready_semaphore) {
     semaphore->release();
   }
 }
 
+#if DISTRIBUOCEAN_ENABLE_NETWORK
+namespace {
+  template<typename T>
+  std::vector<T> copyReferenceBuffer(const T *source, size_t count) {
+    std::vector<T> result(count);
+    if (count != 0) {
+      const auto error = cudaMemcpy(result.data(), source, count * sizeof(T), cudaMemcpyDeviceToHost);
+      if (error != cudaSuccess) throw std::runtime_error(cudaGetErrorString(error));
+    }
+    return result;
+  }
+
+  void captureNetworkReference(const Boids::NetworkReferenceRequest &request,
+    const Boids::CameraCullData &wireCamera) {
+    const auto phone = request.cameraIndex;
+    const auto last = copyReferenceBuffer(dev_phoneVisibleCounts + phone, 1)[0];
+    if (last < -1 || last >= MAX_BOIDS_PER_PHONE) throw std::range_error("Invalid selected count");
+    const auto selected = copyReferenceBuffer(hostPhoneSelectedBoidIndices[phone], static_cast<size_t>(last + 1));
+    const auto positions = copyReferenceBuffer(dev_pos_snapshot, numObjects);
+#if SIMULATION_TYPE == GLINT_SIMULATION
+    const std::vector<uint32_t> stableIds;
+#else
+    const auto stableIds = copyReferenceBuffer(dev_boidIds_snapshot, numObjects);
+#endif
+    const auto epochs = copyReferenceBuffer(hostPacketEpochsByPhone[phone], MAX_BOIDS_PER_PHONE);
+    const auto slotIds = copyReferenceBuffer(hostBoidIdBySlotInPacket[phone], MAX_BOIDS_PER_PHONE);
+    const auto estimates = copyReferenceBuffer(hostClientPositionsByPhone[phone], MAX_BOIDS_PER_PHONE);
+    const auto rows = Boids::buildNetworkReferenceRows(request.sequence, positions, stableIds,
+      selected, epochs, slotIds, estimates);
+    const auto actualCamera = copyReferenceBuffer(dev_networkCameras + phone, 1)[0];
+    const auto updateLength = copyReferenceBuffer(dev_phoneUpdatePayloadLengths + phone, 1)[0];
+    const auto newLength = copyReferenceBuffer(dev_phoneNewPayloadLengths + phone, 1)[0];
+    if (updateLength > MAX_BOIDS_PER_PHONE * sizeof(Boids::UpdateBoidData) ||
+        newLength > MAX_BOIDS_PER_PHONE * sizeof(Boids::NewBoidData)) {
+      throw std::range_error("Invalid reference payload lengths");
+    }
+    const auto updates = copyReferenceBuffer(reinterpret_cast<const std::byte *>(hostBoidUpdatePackets[phone]), updateLength);
+    const auto newBoids = copyReferenceBuffer(reinterpret_cast<const std::byte *>(hostBoidNewPackets[phone]), newLength);
+    const auto wire = Boids::serializeNetworkPacket(request.sequence,
+      Boids::makePacketCameraData(wireCamera.position, wireCamera.projMat), updates, newBoids);
+    Boids::writeNetworkReference(request, MAX_BOIDS_PER_PHONE, actualCamera.projMat, wire, rows);
+    printf("R3 reference saved: camera %u sequence %u, %zu active slots\n",
+      phone, request.sequence, rows.size());
+  }
+}
+#endif
+
 void Boids::networkPacketCreationLoop() {
+#if DISTRIBUOCEAN_ENABLE_NETWORK
+  using Clock = std::chrono::steady_clock;
+  const auto packetInterval = std::chrono::duration_cast<Clock::duration>(
+    std::chrono::duration<double>(NETWORK_UPDATE_INTERVAL_SECONDS));
+  auto nextPacketTime = Clock::now();
+  std::optional<NetworkReferenceRequest> reference;
+  if (networkHostEnabled()) {
+    try {
+      reference = networkReferenceRequest();
+      if (reference && reference->cameraIndex >= networkPhoneCount) {
+        throw std::range_error("Reference camera is outside the virtual camera array");
+      }
+    } catch (const std::exception &error) {
+      fprintf(stderr, "R3 reference disabled: %s\n", error.what());
+      reference.reset();
+    }
+  }
+#endif
   while (true) {
+#if DISTRIBUOCEAN_ENABLE_NETWORK
+    if (networkHostEnabled()) {
+      std::this_thread::sleep_until(nextPacketTime);
+    }
+#endif
     std::vector<CameraCullData> cameras;
     std::unique_ptr<bool[]> cameraChanged;
     uint32_t phoneCount = 0;
@@ -996,6 +1081,9 @@ void Boids::networkPacketCreationLoop() {
     // wait until ready for next packet
     {
         std::lock_guard<std::mutex> lock(ready_request_network_packet_lock);
+        if (stop_network_packet_creation_loop) {
+          return;
+        }
         ready_request_network_packet = true;
     }
     ready_create_network_packet_semaphore.acquire();
@@ -1003,6 +1091,9 @@ void Boids::networkPacketCreationLoop() {
       return;
     }
 
+#if DISTRIBUOCEAN_ENABLE_NETWORK
+    nextPacketTime = Clock::now() + packetInterval;
+#endif
     cameras = std::move(queuedNetworkCameras);
     phoneCount = queuedNetworkPhoneCount;
     cameraChanged = std::move(queuedNetworkCameraChanged);
@@ -1014,12 +1105,21 @@ void Boids::networkPacketCreationLoop() {
 #endif
       return;
     }
-    cudaMemcpyAsync(host_phone_update_payload_lengths, dev_phoneUpdatePayloadLengths,
-      phoneCount * sizeof(uint32_t), cudaMemcpyDeviceToHost, network_stream);
-    cudaMemcpyAsync(host_phone_new_payload_lengths, dev_phoneNewPayloadLengths,
-      phoneCount * sizeof(uint32_t), cudaMemcpyDeviceToHost, network_stream);
 #if DEBUG_MODE
     completedNetworkPackets.fetch_add(1, std::memory_order_relaxed);
+#endif
+#if DISTRIBUOCEAN_ENABLE_NETWORK
+    if (reference && reference->sequence == networkEpoch - 1) {
+      try {
+        if (reference->cameraIndex >= phoneCount || !networkHostWantsCamera(reference->cameraIndex)) {
+          throw std::runtime_error("Reference camera has no active network client");
+        }
+        captureNetworkReference(*reference, cameras[reference->cameraIndex]);
+      } catch (const std::exception &error) {
+        fprintf(stderr, "R3 reference capture failed: %s\n", error.what());
+      }
+      reference.reset();
+    }
 #endif
     network_packet_request_outstanding.store(false, std::memory_order_release);
 
@@ -1033,7 +1133,16 @@ void Boids::networkPacketCreationLoop() {
         return;
       }
     }
-    network_data_done_sending_latch = std::make_unique<std::latch>(phoneCount);
+#if DISTRIBUOCEAN_ENABLE_NETWORK
+    if (networkHostEnabled()) {
+      hostPacketCameras = std::move(cameras);
+      hostPacketSequence = networkEpoch - 1;
+    }
+#endif
+    cudaMemcpyAsync(host_phone_update_payload_lengths, dev_phoneUpdatePayloadLengths,
+      phoneCount * sizeof(uint32_t), cudaMemcpyDeviceToHost, network_stream);
+    cudaMemcpyAsync(host_phone_new_payload_lengths, dev_phoneNewPayloadLengths,
+      phoneCount * sizeof(uint32_t), cudaMemcpyDeviceToHost, network_stream);
 
     cudaEventRecord(phone_packet_sizes_ready_event, network_stream);
     cudaEventSynchronize(phone_packet_sizes_ready_event);
@@ -1060,6 +1169,7 @@ void Boids::networkPacketCreationLoop() {
     cudaEventRecord(phone_packet_payloads_ready_event, network_stream);
     cudaEventSynchronize(phone_packet_payloads_ready_event);
 
+    network_data_done_sending_latch = std::make_shared<std::latch>(phoneCount);
     for (uint32_t phone = 0; phone < phoneCount; phone++) {
         phone_packet_ready_semaphore[phone]->release();
     }
@@ -1070,24 +1180,33 @@ void Boids::networkPacketCreationLoop() {
 }
 
 void Boids::phoneNetworkSendLoop(int phone_idx) {
-  while (!stop_phone_packet_send_loop) {
+  while (true) {
     phone_packet_ready_semaphore[phone_idx]->acquire();
     if (stop_phone_packet_send_loop) {
-      if (network_data_done_sending_latch != nullptr) {
-        network_data_done_sending_latch->count_down();
-      }
       return;
     }
+    const auto sendingLatch = network_data_done_sending_latch;
 
     Boids::UpdateBoidData *updatePacket = host_phone_update_packets[phone_idx];
     Boids::NewBoidData *newPacket = host_phone_new_packets[phone_idx];
     const uint32_t updatePacketBytes = host_phone_update_payload_lengths[phone_idx];
     const uint32_t newPacketBytes = host_phone_new_payload_lengths[phone_idx];
 
-    // actually send packets over network
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    
-    // notify network thread that this one is done
-    network_data_done_sending_latch->count_down();
+#if DISTRIBUOCEAN_ENABLE_NETWORK
+    if (networkHostEnabled()) {
+      if (networkHostWantsCamera(phone_idx)) {
+        const auto &camera = hostPacketCameras[phone_idx];
+        submitNetworkPacket(phone_idx, hostPacketSequence,
+          makePacketCameraData(camera.position, camera.projMat),
+          std::span<const std::byte>(reinterpret_cast<const std::byte *>(updatePacket), updatePacketBytes),
+          std::span<const std::byte>(reinterpret_cast<const std::byte *>(newPacket), newPacketBytes));
+      }
+    } else
+#endif
+    {
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+
+    sendingLatch->count_down();
   }
 }

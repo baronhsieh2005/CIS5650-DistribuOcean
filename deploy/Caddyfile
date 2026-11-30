@@ -1,0 +1,36 @@
+{
+    admin off
+    auto_https disable_redirects
+    skip_install_trust
+    servers {
+        protocols h1
+    }
+    pki {
+        ca distribuocean-demo {
+            name "DistribuOcean Demo CA"
+        }
+    }
+}
+
+https://{$DISTRIBUOCEAN_SITE:localhost}:8443 {
+    bind {$DISTRIBUOCEAN_BIND:127.0.0.1}
+    tls {
+        issuer internal {
+            ca distribuocean-demo
+        }
+    }
+
+    @socket {
+        path /ws
+        method GET
+        header Origin https://{$DISTRIBUOCEAN_SITE:localhost}:8443
+        header_regexp Upgrade "(?i)^websocket$"
+    }
+
+    route {
+        reverse_proxy @socket 127.0.0.1:{$DISTRIBUOCEAN_BACKEND_PORT:8765}
+        respond /ws "Forbidden" 403
+        root * webgpu-client/dist
+        file_server
+    }
+}

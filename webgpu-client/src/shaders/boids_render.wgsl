@@ -16,6 +16,9 @@ struct VertexOutput {
 
 @vertex
 fn vertex(@builtin(vertex_index) vertexIndex: u32, boid: BoidVertex) -> VertexOutput {
+    if (boid.position.w == 0.0) {
+        return VertexOutput(vec4<f32>(2.0, 2.0, 2.0, 1.0), vec3<f32>(0.0));
+    }
     let triangle = array<vec2<f32>, 3>(
         vec2<f32>(1.6, 0.0),
         vec2<f32>(-1.0, 0.7),

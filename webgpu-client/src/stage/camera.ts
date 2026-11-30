@@ -1,42 +1,13 @@
-type Vec3 = [number, number, number];
-function dot(a: Vec3, b: Vec3): number { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
-function cross(a: Vec3, b: Vec3): Vec3 {
-  return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
-}
-function normalize(a: Vec3): Vec3 {
-  const n = Math.hypot(...a);
-  return n > 1e-9 ? [a[0]/n,a[1]/n,a[2]/n] : [1,0,0];
-}
-function multiplyMat4(a: Float32Array, b: Float32Array): Float32Array {
-  const c = new Float32Array(16);
-  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
-    for (let k = 0; k < 4; k++) c[j*4+i] += a[k*4+i]*b[j*4+k];
-  }
-  return c;
-}
-function viewProjection(yaw: number, pitch: number, distance: number, aspect: number): {
-  matrix: Float32Array, right: Vec3, up: Vec3
-} {
-  const eye: Vec3 = [distance*Math.cos(pitch)*Math.cos(yaw),
-    distance*Math.cos(pitch)*Math.sin(yaw), distance*Math.sin(pitch)];
-  const forward = normalize([-eye[0], -eye[1], -eye[2]]);
-  const right = normalize(cross(forward, [0,0,1]));
-  const up = normalize(cross(right, forward));
-  const view = new Float32Array([
-    right[0], up[0], -forward[0], 0,
-    right[1], up[1], -forward[1], 0,
-    right[2], up[2], -forward[2], 0,
-    -dot(right,eye), -dot(up,eye), dot(forward,eye), 1,
-  ]);
-  const fovY = Math.PI / 3, near = 0.1, far = 2000;
-  const f = 1 / Math.tan(fovY/2);
-  const projection = new Float32Array([
-    f/aspect,0,0,0,
-    0,f,0,0,
-    0,0,far/(near-far),-1,
-    0,0,(far*near)/(near-far),0,
-  ]);
-  return { matrix: multiplyMat4(projection, view), right, up };
+import { mat4, vec3 } from 'wgpu-matrix';
+
+function viewProjection(yaw: number, pitch: number, distance: number, aspect: number) {
+  const eye = vec3.create(distance * Math.cos(pitch) * Math.cos(yaw),
+    distance * Math.cos(pitch) * Math.sin(yaw), distance * Math.sin(pitch));
+  const view = mat4.lookAt(eye, [0, 0, 0], [0, 0, 1]);
+  const right = vec3.create(view[0], view[4], view[8]);
+  const up = vec3.create(view[1], view[5], view[9]);
+  const projection = mat4.perspective(Math.PI / 3, aspect, 0.1, 2000);
+  return { matrix: mat4.mul(projection, view), right, up };
 }
 
 export class OrbitCamera {

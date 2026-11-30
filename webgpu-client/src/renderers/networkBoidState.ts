@@ -27,10 +27,14 @@ export class NetworkBoidState {
   private readonly workgroupSize: number;
   private pipelines: NetworkPacketComputePipelines | undefined;
   private lastSequence = -1;
+  private failed = false;
 
   constructor(device: GPUDevice, slotCapacity = 30_000, workgroupSize = DEFAULT_WORKGROUP_SIZE) {
     if (!Number.isInteger(slotCapacity) || slotCapacity <= 0 || slotCapacity > 0x7fff) {
       throw new RangeError('Network boid slot capacity must be in [1, 32767]');
+    }
+    if (workgroupSize !== DEFAULT_WORKGROUP_SIZE) {
+      throw new RangeError('Network decode workgroup size must match the shader');
     }
     this.device = device;
     this.slotCapacity = slotCapacity;
@@ -84,15 +88,23 @@ export class NetworkBoidState {
     if (!this.pipelines) {
       throw new Error('Network packet compute pipelines have not been configured');
     }
+    if (this.failed) {
+      throw new Error('Network boid state requires a fresh session');
+    }
+    this.failed = true;
     const sequence = packet.update.header.sequence;
-    if (sequence <= this.lastSequence) {
-      return;
+    if (!Number.isInteger(sequence) || sequence > 0xffffffff ||
+        sequence !== this.lastSequence + 1 || packet.newBoids.header.sequence !== sequence) {
+      throw new RangeError(`Expected network packet ${this.lastSequence + 1}, received ${sequence}`);
     }
 
     const updateCount = packet.update.header.byteLength / PACKED_UPDATE_BOID_BYTES;
     const newCount = packet.newBoids.header.byteLength / PACKED_NEW_BOID_BYTES;
-    if (updateCount > this.slotCapacity || newCount > this.slotCapacity) {
-      throw new RangeError('Network packet exceeds the configured boid slot capacity');
+    if (!Number.isInteger(updateCount) || updateCount < 0 || updateCount > this.slotCapacity ||
+        !Number.isInteger(newCount) || newCount < 0 || newCount > updateCount ||
+        packet.update.header.byteLength !== packet.update.bytes.byteLength ||
+        packet.newBoids.header.byteLength !== packet.newBoids.bytes.byteLength) {
+      throw new RangeError('Invalid network packet record counts');
     }
 
     writePaddedBytes(this.device, this.updatePacketBuffer, packet.update.bytes);
@@ -121,6 +133,7 @@ export class NetworkBoidState {
 
     this.device.queue.submit([encoder.finish()]);
     this.lastSequence = sequence;
+    this.failed = false;
   }
 }
 

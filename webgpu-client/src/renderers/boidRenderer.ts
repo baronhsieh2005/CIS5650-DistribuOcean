@@ -1,5 +1,10 @@
-import renderShaderSource from '../shaders/boids_render.wgsl?raw';
-import { OrbitCamera } from '../stage/camera';
+import { boidRenderSrc } from '../shaders/shaders';
+import type { CameraViewport } from '../stage/networkCameraMath';
+
+interface CameraBindings {
+  readonly layout: GPUBindGroupLayout;
+  readonly bindGroup: GPUBindGroup;
+}
 
 export class BoidRenderer {
   private readonly pipeline: GPURenderPipeline;
@@ -11,10 +16,10 @@ export class BoidRenderer {
     private readonly device: GPUDevice,
     private readonly context: GPUCanvasContext,
     private readonly canvas: HTMLCanvasElement,
-    private readonly camera: OrbitCamera,
+    private readonly camera: CameraBindings,
     format: GPUTextureFormat,
   ) {
-    const module=device.createShaderModule({label:'instanced boids renderer',code:renderShaderSource});
+    const module=device.createShaderModule({label:'instanced boids renderer',code:boidRenderSrc});
     this.pipeline=device.createRenderPipeline({
       label:'boids perspective instanced triangles',
       layout:device.createPipelineLayout({bindGroupLayouts:[camera.layout]}),
@@ -42,7 +47,12 @@ export class BoidRenderer {
     return this.depthTexture.createView();
   }
 
-  draw(encoder: GPUCommandEncoder, vertexBuffer: GPUBuffer, count: number): void {
+  destroy(): void {
+    this.depthTexture?.destroy();
+    this.depthTexture = undefined;
+  }
+
+  draw(encoder: GPUCommandEncoder, vertexBuffer: GPUBuffer, count: number, viewport?: CameraViewport): void {
     const pass=encoder.beginRenderPass({
       label:'boids draw',
       colorAttachments:[{
@@ -53,6 +63,9 @@ export class BoidRenderer {
         view:this.getDepthView(),depthClearValue:1,depthLoadOp:'clear',depthStoreOp:'store',
       },
     });
+    if (viewport) {
+      pass.setViewport(viewport.x, viewport.y, viewport.width, viewport.height, 0, 1);
+    }
     pass.setPipeline(this.pipeline);
     pass.setBindGroup(0,this.camera.bindGroup);
     pass.setVertexBuffer(0,vertexBuffer);

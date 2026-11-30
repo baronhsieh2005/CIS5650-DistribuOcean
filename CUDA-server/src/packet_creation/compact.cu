@@ -2,6 +2,8 @@
 #include "compact.cuh"
 #include <cub/block/block_scan.cuh>
 
+using uint = unsigned int;
+
 __global__ void scanBlocks(int num_slots, int num_phones, int num_arrays,
     uint8_t *const *map, uint32_t *scan, uint32_t *block_sums) {
     int boid_id = threadIdx.x + blockDim.x * blockIdx.x;
