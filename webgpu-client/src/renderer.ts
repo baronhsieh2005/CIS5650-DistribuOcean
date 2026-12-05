@@ -1,7 +1,9 @@
 export async function initWebGPU(requiredStorageBuffers = 0): Promise<GPUDevice> {
     if (!navigator.gpu) throw new Error('WebGPU unavailable on this browser');
 
-    const adapter = await navigator.gpu.requestAdapter();
+    const adapter = await navigator.gpu.requestAdapter(
+        { xrCompatible: true } as GPURequestAdapterOptions & { xrCompatible: boolean },
+    );
     if (!adapter) throw new Error('No WebGPU adapter available');
     if (requiredStorageBuffers > adapter.limits.maxStorageBuffersPerShaderStage) {
         throw new Error(`Local simulation needs ${requiredStorageBuffers} storage buffers/stage; this adapter supports ${adapter.limits.maxStorageBuffersPerShaderStage}.`);

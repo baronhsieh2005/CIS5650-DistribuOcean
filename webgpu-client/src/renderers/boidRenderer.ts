@@ -66,10 +66,15 @@ export class BoidRenderer {
     if (viewport) {
       pass.setViewport(viewport.x, viewport.y, viewport.width, viewport.height, 0, 1);
     }
-    pass.setPipeline(this.pipeline);
-    pass.setBindGroup(0,this.camera.bindGroup);
-    pass.setVertexBuffer(0,vertexBuffer);
-    pass.draw(3,count);
+
+    this.drawBoids(pass, vertexBuffer, count);
     pass.end();
+  }
+
+  drawBoids(pass: GPURenderPassEncoder, vertexBuffer: GPUBuffer, count: number, cameraBindGroup = this.camera.bindGroup): void {
+      pass.setPipeline(this.pipeline);
+      pass.setBindGroup(0, cameraBindGroup);
+      pass.setVertexBuffer(0, vertexBuffer);
+      pass.draw(3, count);
   }
 }

@@ -1,3 +1,4 @@
+import { webxrLinkDevice, webxrStartup, linkXRRenderer, startXRRendering, getXRColorFormat, endXR } from './webxr/startup';
 import { NetworkClient } from './network/networkClient';
 import { NETWORK_PACKET_HEADER_BYTES } from './network/packetWire';
 import { addReportButton, captureClientReference, NetworkBenchmark } from './diagnostics/networkDiagnostics';
@@ -38,7 +39,7 @@ function releaseGPU(): void {
     device = undefined;
 }
 
-async function connect(): Promise<void> {
+async function connect(xrReady: Promise<void>): Promise<void> {
     connectButton.disabled = true;
     urlInput.disabled = true;
     status.textContent = 'Initializing WebGPU';
@@ -74,6 +75,8 @@ async function connect(): Promise<void> {
 
     device = await initWebGPU();
     const gpu = device;
+    await xrReady;
+    await webxrLinkDevice(gpu);
     let stage: NetworkStage | undefined;
     let decoded = 0;
     let intervalCount = 0;
@@ -108,16 +111,17 @@ async function connect(): Promise<void> {
             if (client?.closed) return;
             const networkStage = stage;
             await checkedGpuWork(gpu, async () => {
-                renderer = new NetworkRenderer(gpu, context, canvas, format, networkStage, renderRate,
+                renderer = new NetworkRenderer(gpu, context, canvas, getXRColorFormat(), networkStage, renderRate,
                     error => client?.close(error instanceof Error ? error.message : String(error)),
                     benchmark ? (event, time) => benchmark.frame(event, time) : undefined);
             });
             if (gpuFailure) throw new Error(gpuFailure);
+            linkXRRenderer((pass, view, index) => renderer?.drawXR(pass, view, index));
             if (!client?.closed) status.textContent = 'Ready · waiting for START';
         },
         onStarted: () => {
             if (!renderer) throw new Error('Network renderer not initialized');
-            renderer.start();
+            startXRRendering();
             status.textContent = 'Streaming';
             measurementStart = performance.now();
             if (benchmark) {
@@ -169,15 +173,19 @@ async function connect(): Promise<void> {
             updateRate.textContent = '—';
             renderRate.textContent = '—';
             disconnectButton.disabled = true;
+            void endXR();
             releaseGPU();
         },
     });
     disconnectButton.disabled = false;
     if (gpuFailure) client.close(gpuFailure);
+
 }
 
 connectButton.addEventListener('click', () => {
-    void connect().catch(error => {
+    const xrReady = webxrStartup();
+    void connect(xrReady).catch(error => {
+        void endXR();
         status.textContent = `${error instanceof Error ? error.message : String(error)}. Reload to retry.`;
         releaseGPU();
     });

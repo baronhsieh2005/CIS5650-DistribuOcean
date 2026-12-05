@@ -1,9 +1,12 @@
+import { mat4 } from 'wgpu-matrix';
+import type { TrackingView } from '../webxr/startup';
 import { Renderer } from '../renderer';
 import type { NetworkStage } from '../stage/networkStage';
 import { BoidRenderer } from './boidRenderer';
 
 export class NetworkRenderer extends Renderer {
     private readonly boidRenderer: BoidRenderer;
+    private readonly xrCameras: Array<{ buffer: GPUBuffer; bindGroup: GPUBindGroup }> = [];
     private framePending = false;
     private disposed = false;
     private frames = 0;
@@ -18,11 +21,32 @@ export class NetworkRenderer extends Renderer {
         this.boidRenderer = new BoidRenderer(device, context, canvas, stage.camera, format);
     }
 
+    drawXR(pass: GPURenderPassEncoder, view: TrackingView, index: number): void {
+        if (this.disposed || !this.stage.renderable) return;
+        let camera = this.xrCameras[index];
+        if (!camera) {
+            const buffer = this.device.createBuffer({ label: 'XR camera uniforms', size: 96,
+                usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+            camera = { buffer, bindGroup: this.device.createBindGroup({
+                layout: this.stage.camera.layout, entries: [{ binding: 0, resource: { buffer } }],
+            }) };
+            this.xrCameras[index] = camera;
+        }
+        const uniforms = new Float32Array(24);
+        uniforms.set(mat4.multiply(view.projectionMatrix, view.transform.inverse.matrix), 0);
+        uniforms.set(view.transform.matrix.subarray(0, 3), 16);
+        uniforms.set(view.transform.matrix.subarray(4, 7), 20);
+        this.device.queue.writeBuffer(camera.buffer, 0, uniforms);
+        this.boidRenderer.drawBoids(pass, this.stage.boids.nextState, this.stage.slotCapacity, camera.bindGroup);
+    }
+
     dispose(): void {
         if (this.disposed) return;
         this.disposed = true;
         this.stop();
         this.boidRenderer.destroy();
+        for (const camera of this.xrCameras) camera?.buffer.destroy();
+        this.xrCameras.length = 0;
     }
 
     protected override draw(time: number): void {
