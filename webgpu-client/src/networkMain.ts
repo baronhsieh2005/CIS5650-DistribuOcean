@@ -1,4 +1,4 @@
-import { webxrLinkDevice, webxrStartup, linkXRRenderer, startXRRendering, getXRColorFormat, endXR } from './webxr/startup';
+import { webxrLinkClient, webxrLinkDevice, webxrStartup, linkXRRenderer, startXRRendering, getXRColorFormat, endXR } from './webxr/startup';
 import { NetworkClient } from './network/networkClient';
 import { NETWORK_PACKET_HEADER_BYTES } from './network/packetWire';
 import { addReportButton, captureClientReference, NetworkBenchmark } from './diagnostics/networkDiagnostics';
@@ -10,6 +10,7 @@ import { NetworkRenderer } from './renderers/networkRenderer';
 import { checkedGpuWork } from './renderers/networkDecoder';
 import { NetworkStage } from './stage/networkStage';
 import { packetDecodeComputeSrc } from './shaders/shaders';
+import type { CameraPose } from './network/sessionWire';
 
 const urlInput = document.getElementById('hostUrl') as HTMLInputElement;
 urlInput.value = defaultNetworkUrl(new URL(window.location.href));
@@ -167,6 +168,7 @@ async function connect(xrReady: Promise<void>): Promise<void> {
             }
         },
         onClosed: reason => {
+            webxrLinkClient(undefined);
             benchmark?.stop(performance.now());
             document.removeEventListener('visibilitychange', visibility);
             status.textContent = `${reason}. Restart the host and reload this page for a fresh session.`;
@@ -177,9 +179,14 @@ async function connect(xrReady: Promise<void>): Promise<void> {
             releaseGPU();
         },
     });
+    webxrLinkClient(client);
     disconnectButton.disabled = false;
     if (gpuFailure) client.close(gpuFailure);
 
+}
+
+export function sendCameraPacket(pose: CameraPose): void {
+    client?.sendCameraPose(pose);
 }
 
 connectButton.addEventListener('click', () => {

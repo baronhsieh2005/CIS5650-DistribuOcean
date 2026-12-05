@@ -1,8 +1,8 @@
 import { setNetworkPacketCallback } from './cudaPacket';
 import type { NetworkPacket } from './cudaPacket';
 import { receiveNetworkMessage } from './packetWire';
-import { createPacketAcknowledgment, createReadyMessage, isSessionControl, parseSessionControl } from './sessionWire';
-import type { SessionAssignment } from './sessionWire';
+import { createCurrentPositionPacket, createPacketAcknowledgment, createReadyMessage, isSessionControl, parseSessionControl } from './sessionWire';
+import type { CameraPose, SessionAssignment } from './sessionWire';
 
 const MAX_PENDING_PACKETS = 4;
 
@@ -46,6 +46,11 @@ export class NetworkClient {
         this.messages.length = 0;
         if (this.socket.readyState < WebSocket.CLOSING) this.socket.close();
         this.callbacks.onClosed(reason);
+    }
+
+    sendCameraPose(pose: CameraPose): void {
+        if (this.phase !== 'streaming' || this.socket.readyState !== WebSocket.OPEN) return;
+        this.socket.send(createCurrentPositionPacket(pose));
     }
 
     private receive(message: unknown): void {
@@ -125,4 +130,6 @@ export class NetworkClient {
     private fail(error: unknown): void {
         this.close(error instanceof Error ? error.message : String(error));
     }
+
+    
 }

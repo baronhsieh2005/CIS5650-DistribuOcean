@@ -5,6 +5,8 @@
 
 #include <boost/asio/post.hpp>
 #include <atomic>
+#include <bit>
+#include <cmath>
 #include <deque>
 #include <iostream>
 #include <memory>
@@ -28,7 +30,7 @@ namespace {
             : session(cameraCount, expectedClients, MAX_BOIDS_PER_PHONE,
                 [this](auto clientId, auto message) { return server->send(clientId, std::move(message)); },
                 [this](auto clientId) { server->disconnect(clientId); }),
-            pending(expectedClients) {
+            pending(expectedClients), cameraPoses(expectedClients) {
             server = std::make_shared<WebSocketServer>(ioContext,
                 tcp::endpoint(asio::ip::address_v4::loopback(), port),
                 MAX_QUEUED_MESSAGES, MAX_MESSAGE_BYTES,
@@ -74,6 +76,14 @@ namespace {
         bool hasFailed() const { return failed.load(); }
         uint16_t port() const { return listeningPort; }
 
+        bool consumeCameraPose(uint32_t cameraIndex, CameraPose &pose) {
+            std::lock_guard<std::mutex> lock(cameraPoseLock);
+            if (cameraIndex >= cameraPoses.size() || !cameraPoses[cameraIndex]) return false;
+            pose = *cameraPoses[cameraIndex];
+            cameraPoses[cameraIndex].reset();
+            return true;
+        }
+
         bool wantsCamera(uint32_t cameraIndex) {
             std::lock_guard<std::mutex> lock(pendingLock);
             return isStreaming() && cameraIndex < pending.size() && pending[cameraIndex].active;
@@ -96,6 +106,37 @@ namespace {
         }
 
     private:
+        static bool hasControlType(std::span<const std::byte> message, unsigned char type) {
+            return message.size() >= 4 && message[0] == std::byte{0x44} &&
+                message[1] == std::byte{0x4f} && message[2] == std::byte{1} &&
+                message[3] == static_cast<std::byte>(type);
+        }
+        static bool isAck(std::span<const std::byte> message) { return hasControlType(message, 4); }
+        static bool isCamPose(std::span<const std::byte> message) { return hasControlType(message, 5); }
+
+        bool receiveCameraPose(WebSocketServer::ClientId clientId, std::span<const std::byte> message) {
+            if (message.size() != 32) return false;
+            float values[7];
+            for (unsigned i = 0; i < 7; ++i) {
+                uint32_t bits = 0;
+                for (unsigned j = 0; j < 4; ++j)
+                    bits |= std::to_integer<uint32_t>(message[4 + i * 4 + j]) << (8 * j);
+                values[i] = std::bit_cast<float>(bits);
+                if (!std::isfinite(values[i])) return false;
+            }
+            glm::quat rotation(values[6], values[3], values[4], values[5]);
+            const float norm = glm::dot(rotation, rotation);
+            if (!std::isfinite(norm) || norm < 0.000001f) return false;
+            CameraPose pose{glm::vec3(values[0], values[1], values[2]), glm::normalize(rotation)};
+            for (uint32_t i = 0; i < cameraPoses.size(); ++i) {
+                if (session.clientForCamera(i) == clientId) {
+                    std::lock_guard<std::mutex> lock(cameraPoseLock);
+                    cameraPoses[i] = pose;
+                    return true;
+                }
+            }
+            return false;
+        }
         struct PendingPacket {
             std::deque<std::vector<std::byte>> messages;
             uint64_t submitted = 0;
@@ -108,7 +149,12 @@ namespace {
 
         bool onMessage(WebSocketServer::ClientId clientId, std::span<const std::byte> message) {
             if (session.isStreaming()) {
-                return acknowledge(clientId, message);
+                if (isAck(message)) {
+                    return acknowledge(clientId, message);
+                }
+                if (isCamPose(message)) {
+                    return receiveCameraPose(clientId, message);
+                }
             }
             if (!session.onMessage(clientId, message)) {
                 return false;
@@ -135,6 +181,7 @@ namespace {
                 std::lock_guard<std::mutex> lock(pendingLock);
                 for (uint32_t cameraIndex = 0; cameraIndex < pending.size(); ++cameraIndex) {
                     if (session.clientForCamera(cameraIndex) == clientId) {
+                        { std::lock_guard<std::mutex> poseLock(cameraPoseLock); cameraPoses[cameraIndex].reset(); }
                         auto &packet = pending[cameraIndex];
                         packet.active = false;
                         packet.messages.clear();
@@ -244,6 +291,8 @@ namespace {
         NetworkSession session;
         std::mutex pendingLock;
         std::vector<PendingPacket> pending;
+        std::mutex cameraPoseLock;
+        std::vector<std::optional<CameraPose>> cameraPoses;
         std::atomic<bool> streaming{false};
         std::atomic<bool> failed{false};
         std::atomic<bool> stopping{false};
@@ -262,6 +311,9 @@ void Boids::startNetworkHost(uint32_t cameraCount, uint32_t expectedClients, uin
 }
 
 void Boids::stopNetworkHost() { networkHost.reset(); }
+bool Boids::consumeCameraPose(uint32_t cameraIndex, CameraPose &pose) {
+    return networkHost && networkHost->consumeCameraPose(cameraIndex, pose);
+}
 bool Boids::networkHostEnabled() { return networkHost != nullptr; }
 bool Boids::networkHostStreaming() { return networkHost && networkHost->isStreaming(); }
 bool Boids::networkHostFailed() { return networkHost && networkHost->hasFailed(); }

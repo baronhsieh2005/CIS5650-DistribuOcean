@@ -1,4 +1,5 @@
 import { mat4 } from 'wgpu-matrix';
+import { XR_SIMULATION_UNITS_PER_METER } from '../config';
 import type { TrackingView } from '../webxr/startup';
 import { Renderer } from '../renderer';
 import type { NetworkStage } from '../stage/networkStage';
@@ -33,7 +34,9 @@ export class NetworkRenderer extends Renderer {
             this.xrCameras[index] = camera;
         }
         const uniforms = new Float32Array(24);
-        uniforms.set(mat4.multiply(view.projectionMatrix, view.transform.inverse.matrix), 0);
+        const metersPerSimulationUnit = 1 / XR_SIMULATION_UNITS_PER_METER;
+        const simulationToXR = mat4.scaling([metersPerSimulationUnit, metersPerSimulationUnit, metersPerSimulationUnit]);
+        uniforms.set(mat4.multiply(mat4.multiply(view.projectionMatrix, view.transform.inverse.matrix), simulationToXR), 0);
         uniforms.set(view.transform.matrix.subarray(0, 3), 16);
         uniforms.set(view.transform.matrix.subarray(4, 7), 20);
         this.device.queue.writeBuffer(camera.buffer, 0, uniforms);

@@ -10,7 +10,7 @@ inline constexpr uint32_t NUM_VIRTUAL_CAMERAS = 100;
 inline constexpr float VIRTUAL_CAMERA_POSITION_EXTENT = 45.0f;
 inline constexpr uint32_t VIRTUAL_CAMERA_RANDOM_SEED = 5650;
 #ifndef VISUALIZE
-#define VISUALIZE 0
+#define VISUALIZE 1
 #endif
 inline constexpr double NETWORK_UPDATE_INTERVAL_SECONDS = 1.0 / 20.0;
 
@@ -33,10 +33,10 @@ inline constexpr int blockSize = 128;
 #endif
 #define spawnFlockRadius 90.0f
 
-#define GRID_SIMULATION 0
-#define GLINT_SIMULATION 1
+#define GRID_SIMULATION 1
+#define GLINT_SIMULATION 0
 #ifndef SIMULATION_TYPE
-#define SIMULATION_TYPE GLINT_SIMULATION
+#define SIMULATION_TYPE GRID_SIMULATION
 #endif
 
 // Culling implementation and visibility predicate are independent choices.
@@ -44,7 +44,7 @@ inline constexpr int blockSize = 128;
 #define GPIC_CULLING 1
 #define GPIC_GLINT_CULLING 2
 #ifndef CULLING_TYPE
-#define CULLING_TYPE GPIC_GLINT_CULLING
+#define CULLING_TYPE GPIC_CULLING
 #endif
 
 #define DIST_VIEW 0
@@ -72,7 +72,7 @@ namespace Boids {
 
 // Debug switches can also be overridden through compiler definitions.
 #ifndef DEBUG_MODE
-#define DEBUG_MODE 1
+#define DEBUG_MODE 0
 #endif
 #ifndef DEBUG_PACKET_LENGTHS
 #define DEBUG_PACKET_LENGTHS 0
@@ -82,7 +82,7 @@ namespace Boids {
 #endif
 // Average individual GLINT operations over each simulation-rate report interval.
 #ifndef DEBUG_GLINT_PIPELINE_TIMINGS
-#define DEBUG_GLINT_PIPELINE_TIMINGS 1
+#define DEBUG_GLINT_PIPELINE_TIMINGS 0
 #endif
 // Can be enabled independently without creating timing events.
 #ifndef DEBUG_GLINT_TREE_UPDATES

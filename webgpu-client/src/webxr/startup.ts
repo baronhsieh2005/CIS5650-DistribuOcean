@@ -1,10 +1,13 @@
+import type { CameraPose } from '../network/sessionWire';
+import type { NetworkClient } from '../network/networkClient';
+import { XR_SIMULATION_UNITS_PER_METER } from '../config';
+
 export type TrackingView = {
     projectionMatrix: Float32Array;
     transform: { matrix: Float32Array; inverse: { matrix: Float32Array } };
 };
-type TrackingPose = {
+type TrackingPose = CameraPose & {
     views: readonly TrackingView[];
-    transform: { position: { x: number; y: number; z: number }; orientation: { x: number; y: number; z: number; w: number } };
     emulatedPosition: boolean;
 };
 type TrackingSpace = { getOffsetReferenceSpace(transform: TrackingPose['transform']): TrackingSpace };
@@ -37,6 +40,11 @@ let active: Boolean = false;
 let session: TrackingSession | undefined;
 let localSpace: TrackingSpace | undefined;
 let initialSpace: TrackingSpace | undefined;
+let client: NetworkClient | undefined;
+
+export function webxrLinkClient(networkClient: NetworkClient | undefined): void {
+    client = networkClient;
+}
 
 export async function webxrLinkDevice(dev: GPUDevice) {
     device = dev;
@@ -95,21 +103,28 @@ async function doDeviceInit() {
         const pose = frame.getViewerPose(initialSpace!);
         if (!pose) return;
 
-        if (time - lastLog >= 200) {
+        if (time - lastLog >= 50) {
             lastLog = time;
             const { position, orientation } = pose.transform;
-            console.log('WebXR relative pose', {
+            /*console.log('WebXR relative pose', {
                 position: [position.x, position.y, position.z],
                 quaternion: [orientation.x, orientation.y, orientation.z, orientation.w],
                 emulatedPosition: pose.emulatedPosition,
-            });
+            });*/
+
+            client?.sendCameraPose({ transform: {
+                position: {
+                    x: position.x * XR_SIMULATION_UNITS_PER_METER,
+                    y: position.y * XR_SIMULATION_UNITS_PER_METER,
+                    z: position.z * XR_SIMULATION_UNITS_PER_METER,
+                },
+                orientation,
+            } });
         }
 
         const encoder = device?.createCommandEncoder();
         for (const [index, view] of pose.views.entries()) {
             const subImage = binding.getViewSubImage(layer, view);
-
-            // update camera uniforms
 
             const pass = encoder?.beginRenderPass({
                 colorAttachments: [{

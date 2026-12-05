@@ -356,6 +356,16 @@ void initShaders(GLuint * program) {
 #elif SIMULATION_TYPE == GLINT_SIMULATION
     Boids::stepSimulationGlint(DT, networkCameras.data(), networkCameraChanged.get(), phoneCount);
 #endif
+#if DISTRIBUOCEAN_ENABLE_NETWORK
+    for (uint32_t cameraIndex = 0; cameraIndex < phoneCount; ++cameraIndex) {
+      Boids::CameraPose pose;
+      if (Boids::consumeCameraPose(cameraIndex, pose)) {
+        cameras[cameraIndex].setPose(pose.position, pose.orientation);
+        updateLocalCamera(cameraIndex);
+        updateNetworkCamera(cameraIndex);
+      }
+    }
+#endif
     const double currentTime = simulationClockSeconds();
 #if !VISUALIZE || DEBUG_MODE || DEBUG_GLINT_PIPELINE_TIMINGS || DEBUG_GLINT_TREE_UPDATES
     static double rateSampleStartTime = currentTime;
