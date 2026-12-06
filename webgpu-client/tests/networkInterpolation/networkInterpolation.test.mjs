@@ -235,6 +235,7 @@ function makeStageGpu() {
     const fences = [];
     const events = [];
     const device = {
+        lost: new Promise(() => {}),
         createBuffer(descriptor) {
             const buffer = { descriptor, destroyCalls: 0, destroy() { ++this.destroyCalls; } };
             buffers.push(buffer);
@@ -254,6 +255,7 @@ function makeStageGpu() {
         createCommandEncoder() {
             return {
                 beginComputePass() { return { setPipeline() {}, setBindGroup() {}, dispatchWorkgroups() {}, end() {} }; },
+                copyBufferToBuffer() {},
                 finish() { return {}; },
             };
         },
@@ -289,11 +291,11 @@ test('stage publishes timing only after successful GPU completion and error-scop
     assert.equal(stage.renderable, false);
     assert.equal(stage.interpolation.factor(1000), 1);
 
+    const scopesFinished = deferred();
+    r.scopeResults.push(scopesFinished.promise);
     const first = stage.decode(packet(0));
     assert.equal(stage.renderable, false);
     assert.equal(r.fences.length, 1);
-    const scopesFinished = deferred();
-    r.scopeResults.push(scopesFinished.promise);
     now = 100;
     r.fences[0].resolve();
     await new Promise(setImmediate);
@@ -306,7 +308,7 @@ test('stage publishes timing only after successful GPU completion and error-scop
 
     now = 130;
     const second = stage.decode(packet(1));
-    assert.equal(stage.renderable, false);
+    assert.equal(stage.renderable, true);
     assert.equal(stage.interpolation.factor(1000), 1);
     now = 200;
     r.fences[1].resolve();
@@ -336,13 +338,13 @@ test('failed GPU decode never publishes a new interpolation pair or restores ren
         await second;
         assert.equal(stage.interpolation.factor(250), 0.5);
 
+        if (failure === 'validation') r.scopeResults.push({ message: 'deliberate failure' });
         const third = stage.decode(packet(2));
-        assert.equal(stage.renderable, false);
+        assert.equal(stage.renderable, true);
         const rejected = assert.rejects(third, /deliberate failure/);
         now = 220;
         if (failure === 'queue') r.fences[2].reject(new Error('deliberate failure'));
         else {
-            r.scopeResults.push({ message: 'deliberate failure' });
             r.fences[2].resolve();
         }
         await rejected;
@@ -375,8 +377,8 @@ test('a stage completing after teardown cannot publish new renderable state', as
     const r = makeStageGpu();
     const stage = await NetworkStage.create(r.device, 257, 'synthetic decoder source');
     const pending = stage.decode(packet(0));
-    stage.interpolation.destroy();
-    const rejected = assert.rejects(pending, /destroyed/);
+    stage.dispose();
+    const rejected = assert.rejects(pending, /cancelled/);
     r.fences[0].resolve();
     await rejected;
     assert.equal(stage.renderable, false);

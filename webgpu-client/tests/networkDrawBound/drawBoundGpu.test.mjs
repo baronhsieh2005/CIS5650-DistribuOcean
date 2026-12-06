@@ -24,6 +24,7 @@ const camera = { position: [0, -distance, 0], maxDepth: 40,
         0, -distance / b, 0, 1 / b, 0, 1 - distance * a / b, 0, a / b,
     ]) };
 let groups = 0;
+const authoritativeGroups = new WeakMap();
 
 function assert(condition, message) {
     if (!condition) throw new Error(message);
@@ -89,7 +90,11 @@ async function render(device, context, renderer, stage, pixels, alpha, instanceC
         stage.interpolation.update(200 + alpha * 100);
         const texture = context.getCurrentTexture();
         const encoder = device.createCommandEncoder({ label: 'O3 prefix versus capacity draw' });
-        renderer.draw(encoder, stage.boids.nextState, instanceCount, stage.camera.viewport(width, height));
+        let group = authoritativeGroups.get(stage);
+        if (!group) { group = stage.interpolation.createBindGroup(stage.boids); authoritativeGroups.set(stage, group); }
+        // The full-capacity reference reads authoritative state, never a presentation bank's stale tail.
+        renderer.draw(encoder, stage.boids.nextState, instanceCount, stage.camera.viewport(width, height),
+            stage.camera.bindGroup, group);
         encoder.copyTextureToBuffer({ texture }, { buffer: pixels, bytesPerRow }, [width, height]);
         device.queue.submit([encoder.finish()]);
         return mapped(pixels);
@@ -118,7 +123,7 @@ async function run() {
     assert(context, 'WebGPU canvas unavailable');
     const uncaptured = [];
     device.addEventListener('uncapturederror', event => uncaptured.push(event.error.message));
-    let renderer, pixels, states;
+    let stage, renderer, pixels, states;
     try {
         await checkedGpuWork(device, async () => {
             context.configure({ device, format: 'rgba8unorm', alphaMode: 'opaque',
@@ -128,7 +133,7 @@ async function run() {
             states = device.createBuffer({ size: 2 * stateBytes + 96,
                 usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
         });
-        const stage = await NetworkStage.create(device, capacity, packetDecodeComputeSrc);
+        stage = await NetworkStage.create(device, capacity, packetDecodeComputeSrc);
         assert(!stage.renderable && stage.drawState.completedSequence === null, 'Unpublished stage became renderable');
         await checkedGpuWork(device, async () => {
             renderer = new BoidRenderer(device, context, canvas, stage.camera, 'rgba8unorm', stage.interpolation);
@@ -152,8 +157,10 @@ async function run() {
         ];
         let previousSlots = [];
         for (const item of cases) {
+            const previousPublication = stage.presentation;
             const pending = stage.decode(item.packet);
-            assert(!stage.renderable, 'O3 unexpectedly removed the decode guard');
+            assert(stage.presentation === previousPublication, 'Decode changed the completed publication before GPU success');
+            assert(stage.renderable === Boolean(previousPublication), 'Completed state did not remain drawable during decode');
             await pending;
             const prefix = item.packet.update.header.byteLength / 6;
             assert(stage.drawCount === prefix && stage.slotCapacity === capacity, 'Completed draw bound or capacity mismatch');
@@ -185,7 +192,7 @@ async function run() {
             assert(!invalidStage.renderable && invalidStage.drawCount === 1 && invalidStage.drawState.completedSequence === 0,
                 'Rejected packet changed the completed publication');
             sameBytes(before, await readState(device, invalidStage, states), 'Rejected packet changed GPU state or camera');
-            invalidStage.interpolation.destroy();
+            invalidStage.dispose();
         }
         pass('view and polar out-of-prefix destinations reject before camera/state mutation');
         await device.queue.onSubmittedWorkDone();
@@ -194,6 +201,7 @@ async function run() {
         result.dataset.status = 'passed';
     } finally {
         renderer?.destroy();
+        stage?.dispose();
         pixels?.destroy();
         states?.destroy();
         context.unconfigure();

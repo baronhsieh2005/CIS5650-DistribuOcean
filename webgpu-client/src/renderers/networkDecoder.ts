@@ -20,31 +20,56 @@ export async function checkedGpuWork<T>(device: GPUDevice, work: () => Promise<T
 
 export async function createNetworkDecoder(device: GPUDevice, slotCapacity: number,
     shaderSource: string): Promise<NetworkBoidState> {
-    return checkedGpuWork(device, async () => {
-        const state = new NetworkBoidState(device, slotCapacity);
-        const module = device.createShaderModule({ label: 'network packet decoder', code: shaderSource });
-        const info = await module.getCompilationInfo();
-        const errors = info.messages.filter(message => message.type === 'error');
-        if (errors.length > 0) throw new Error(errors.map(message => message.message).join('\n'));
-        const makePipeline = (entryPoint: string) => device.createComputePipelineAsync({
-            label: entryPoint,
-            layout: state.pipelineLayout,
-            compute: { module, entryPoint },
+    let state: NetworkBoidState | undefined;
+    try {
+        return await checkedGpuWork(device, async () => {
+            state = new NetworkBoidState(device, slotCapacity);
+            const module = device.createShaderModule({ label: 'network packet decoder', code: shaderSource });
+            const info = await module.getCompilationInfo();
+            const errors = info.messages.filter(message => message.type === 'error');
+            if (errors.length > 0) throw new Error(errors.map(message => message.message).join('\n'));
+            const makePipeline = (entryPoint: string) => device.createComputePipelineAsync({
+                label: entryPoint,
+                layout: state!.pipelineLayout,
+                compute: { module, entryPoint },
+            });
+            state.setComputePipelines({
+                copyNextToPrevious: await makePipeline('copyNextToPrevious'),
+                applyUpdates: await makePipeline('applyUpdates'),
+                applyNewBoids: await makePipeline('applyNewBoids'),
+            });
+            return state;
         });
-        state.setComputePipelines({
-            copyNextToPrevious: await makePipeline('copyNextToPrevious'),
-            applyUpdates: await makePipeline('applyUpdates'),
-            applyNewBoids: await makePipeline('applyNewBoids'),
-        });
-        return state;
-    });
+    } catch (error) {
+        state?.destroy();
+        throw error;
+    }
 }
 
 export async function decodeNetworkPacket(device: GPUDevice, state: NetworkBoidState,
-    packet: NetworkPacket, beforeCompute?: () => void): Promise<number> {
-    return checkedGpuWork(device, async () => {
-        const drawBound = state.compute(packet, beforeCompute);
-        await device.queue.onSubmittedWorkDone();
-        return drawBound;
-    });
+    packet: NetworkPacket, beforeCompute?: () => void,
+    afterCompute?: (encoder: GPUCommandEncoder, drawBound: number) => void): Promise<number> {
+    device.pushErrorScope('internal');
+    device.pushErrorScope('out-of-memory');
+    device.pushErrorScope('validation');
+    let drawBound = 0;
+    let submissionFailed = false;
+    let submissionError: unknown;
+    let completion: Promise<void> = Promise.resolve();
+    try {
+        drawBound = state.compute(packet, beforeCompute, afterCompute);
+        completion = device.queue.onSubmittedWorkDone();
+    } catch (error) {
+        submissionFailed = true;
+        submissionError = error;
+    }
+    // Close this submission's scopes before XR can encode another frame.
+    const scopes = [device.popErrorScope(), device.popErrorScope(), device.popErrorScope()];
+    const results = await Promise.allSettled([completion, ...scopes]);
+    if (submissionFailed) throw submissionError;
+    for (const result of results) {
+        if (result.status === 'rejected') throw result.reason;
+        if (result.value) throw new Error(`WebGPU: ${result.value.message}`);
+    }
+    return drawBound;
 }

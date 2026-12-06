@@ -72,8 +72,17 @@ function makeRig(options = {}) {
     const gpu = { ...target(), lost: lost.promise,
         destroy() { events.push(['gpuDestroy']); } };
     const context = { unconfigure() { events.push(['canvasUnconfigure']); } };
+    let stageDisposed = false;
     const stage = { camera: { aspectRatio: 16 / 9 }, renderable: true, boids: { nextState: {} }, slotCapacity: 4,
         interpolation: { enabled: true, destroy() { events.push(['interpolationDestroy']); } },
+        presentationReport() { return { version: 1, variant: 'o2-banked-presentation-v1', status: stageDisposed ? 'disposed' : 'ready' }; },
+        dispose() {
+            if (stageDisposed) return;
+            stageDisposed = true;
+            this.renderable = false;
+            events.push(['stageDispose']);
+            this.interpolation.destroy();
+        },
         async decode(packet) { events.push(['decode', packet.update.header.sequence]); await options.decode?.promise; } };
 
     replaceModule('webxr/startup.js', {
@@ -101,12 +110,13 @@ function makeRig(options = {}) {
     } } });
     replaceModule('shaders/shaders.js', { packetDecodeComputeSrc: 'controlled shader' });
     replaceModule('renderers/networkRenderer.js', { NetworkRenderer: class {
+        disposed = false;
         constructor(_gpu, _context, _canvas, format) { this.format = format; renderers.push(this); }
         drawXR() { events.push(['drawXR']); return stage.renderable; }
         prepareFrame(time) { events.push(['prepareFrame', time]); }
         start() { events.push(['canvasStart']); }
         stop() { events.push(['canvasStop']); }
-        dispose() { events.push(['rendererDispose']); }
+        dispose() { if (this.disposed) return; this.disposed = true; events.push(['rendererDispose']); stage.dispose(); }
     } });
     replaceModule('network/networkClient.js', { NetworkClient: class {
         closed = false;
@@ -278,6 +288,8 @@ test('physical AR exit closes the network and freezes the benchmark while GPU re
     assert.equal(r.count('clientClose'), 1);
     assert.equal(r.count('xrEnd'), 1);
     assert.equal(r.count('gpuDestroy'), 0);
+    assert.equal(r.count('stageDispose'), 1);
+    assert.equal(r.count('rendererDispose'), 1);
     assert.equal(r.xrClient, undefined);
     r.setTime(40000);
     const report = r.report();
@@ -483,4 +495,37 @@ test('S1 preserves a pending decode at shutdown and does not report late complet
     decode.resolve(); await pending;
     assert.equal(r.report().sessionDiagnostics.packets.decodeCompleted.count, 0);
     assert.equal(r.report().sessionDiagnostics.packets.decodeInFlight.sequence, 0);
+});
+
+test('O2 disposal precedes XR cleanup and a cancelled decode cannot add a failure or restart packet work', async () => {
+    const decode = deferred(), end = deferred();
+    const r = makeRig({ url: 'https://demo.test/network/index.html?benchmark=1', decode, end });
+    await r.stream();
+    r.setTime(100);
+    const pending = r.clients[0].callbacks.onPacket(packet(0));
+    await settle();
+    r.setTime(200);
+    r.xrCallbacks.onEnded();
+    assert.equal(r.count('stageDispose'), 1);
+    assert.equal(r.count('rendererDispose'), 1);
+    assert.equal(r.count('gpuDestroy'), 0);
+    decode.reject(new Error('Network stage decode cancelled'));
+    await pending;
+    await r.clients[0].callbacks.onPacket(packet(1));
+    assert.equal(r.count('decode'), 1);
+    assert.equal(r.report().sessionStopReason, 'WebXR session ended');
+    assert.equal(r.report().sessionDiagnostics.firstFailure, null);
+    assert.equal(r.report().sessionDiagnostics.packets.decodeCompleted.count, 0);
+    assert.equal(r.report().presentation.variant, 'o2-banked-presentation-v1');
+    end.resolve(); await settle();
+    assert.equal(r.count('stageDispose'), 1);
+    assert.equal(r.count('gpuDestroy'), 1);
+});
+
+test('packet UI reads the host camera from the newly completed generation after decoding', async () => {
+    const r = makeRig();
+    await r.stream();
+    r.stage.decode = async () => { r.stage.camera = { aspectRatio: 1.5 }; };
+    await r.clients[0].callbacks.onPacket(packet(0));
+    assert.match(r.element('cameraProjection').textContent, /aspect 1\.500/);
 });

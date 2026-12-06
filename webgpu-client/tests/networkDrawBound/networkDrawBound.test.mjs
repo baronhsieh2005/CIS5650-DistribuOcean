@@ -33,6 +33,7 @@ function makeGpu() {
     const writes = [], dispatches = [], scopes = [], scopeResults = [], fences = [];
     let submissions = 0;
     const device = {
+        lost: new Promise(() => {}),
         createBuffer(descriptor) { return { descriptor, destroy() {} }; },
         createBindGroupLayout: descriptor => descriptor,
         createBindGroup: descriptor => descriptor,
@@ -45,6 +46,7 @@ function makeGpu() {
             return {
                 beginComputePass: () => ({ setPipeline() {}, setBindGroup() {}, end() {},
                     dispatchWorkgroups(count) { dispatches.push(count); } }),
+                copyBufferToBuffer() {},
                 finish: () => ({}),
             };
         },
@@ -120,27 +122,29 @@ test('completed prefix publication waits for the queue, GPU scopes and I1 comple
     let now = 0;
     t.mock.method(performance, 'now', () => now);
     const stage = await NetworkStage.create(r.device, 257, 'mock decoder shader');
-    assert.deepEqual(stage.drawState, { status: 'unpublished', drawBound: 0, slotCapacity: 257, completedSequence: null });
+    assert.deepEqual(stage.drawState, { status: 'unpublished', drawBound: 0, slotCapacity: 257, completedSequence: null,
+        decodingSequence: null, presentationBank: null });
     assert.equal(stage.renderable, false);
     const prefixes = [8, 2, 0, 257, 1];
     let previous = 0;
     for (const [sequence, prefix] of prefixes.entries()) {
-        const pending = stage.decode(packet(sequence, prefix, prefix ? [prefix - 1] : []));
-        assert.deepEqual(stage.drawState, { status: 'decoding', drawBound: previous, slotCapacity: 257,
-            completedSequence: sequence ? sequence - 1 : null });
-        assert.equal(stage.renderable, false);
         const scopesFinished = deferred();
         r.scopeResults.push(scopesFinished.promise);
+        const pending = stage.decode(packet(sequence, prefix, prefix ? [prefix - 1] : []));
+        assert.deepEqual(stage.drawState, { status: sequence ? (previous ? 'ready' : 'empty') : 'unpublished',
+            drawBound: previous, slotCapacity: 257, completedSequence: sequence ? sequence - 1 : null,
+            decodingSequence: sequence, presentationBank: sequence ? (sequence - 1) % 2 : null });
+        assert.equal(stage.renderable, sequence > 0);
         r.fences[sequence].resolve();
         await new Promise(setImmediate);
         assert.equal(stage.drawCount, previous);
-        assert.equal(stage.renderable, false);
+        assert.equal(stage.renderable, sequence > 0);
         now += 100;
         scopesFinished.resolve(null);
         await pending;
         assert.equal(stage.drawCount, prefix);
         assert.deepEqual(stage.drawState, { status: prefix ? 'ready' : 'empty', drawBound: prefix, slotCapacity: 257,
-            completedSequence: sequence });
+            completedSequence: sequence, decodingSequence: null, presentationBank: sequence % 2 });
         assert.equal(stage.renderable, true);
         assert.equal(stage.slotCapacity, 257);
         assert.equal(stage.interpolation.factor(now + 50), sequence ? 0.5 : 1);
@@ -170,17 +174,18 @@ test('queue, GPU validation and I1 completion failures retain the previous bound
         const stage = await NetworkStage.create(r.device, 257, 'mock decoder shader');
         const first = stage.decode(packet(0, 8, [7]));
         r.fences[0].resolve(); await first;
+        if (failure === 'validation') r.scopeResults.push({ message: 'controlled failure' });
         const second = stage.decode(packet(1, 2, [1]));
         const rejection = assert.rejects(second, /controlled failure/);
         if (failure === 'queue') r.fences[1].reject(new Error('controlled failure'));
         else {
-            if (failure === 'validation') r.scopeResults.push({ message: 'controlled failure' });
-            else stage.interpolation.complete = () => { throw new Error('controlled failure'); };
+            if (failure === 'interpolation') stage.interpolation.complete = () => { throw new Error('controlled failure'); };
             r.fences[1].resolve();
         }
         await rejection;
         assert.equal(stage.renderable, false);
-        assert.deepEqual(stage.drawState, { status: 'failed', drawBound: 8, slotCapacity: 257, completedSequence: 0 });
+        assert.deepEqual(stage.drawState, { status: 'failed', drawBound: 8, slotCapacity: 257, completedSequence: 0,
+            decodingSequence: null, presentationBank: 0 });
         assert.equal(r.scopes.length, 0);
     }
 });
@@ -198,7 +203,8 @@ test('direct stage callers cannot bypass new destination validation or update th
         assert.equal(r.writes.length, beforeWrites);
         assert.equal(r.submissions(), 1);
         assert.equal(r.fences.length, 1);
-        assert.deepEqual(stage.drawState, { status: 'failed', drawBound: 8, slotCapacity: 257, completedSequence: 0 });
+        assert.deepEqual(stage.drawState, { status: 'failed', drawBound: 8, slotCapacity: 257, completedSequence: 0,
+            decodingSequence: null, presentationBank: 0 });
     }
 });
 

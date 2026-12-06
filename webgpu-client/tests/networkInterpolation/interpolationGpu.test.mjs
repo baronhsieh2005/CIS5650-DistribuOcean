@@ -36,6 +36,13 @@ const radial = 32768;
 const free = [-1, -1, -1];
 const stationary = [0, 0, 0];
 let passedGroups = 0;
+const authoritativeGroups = new WeakMap();
+
+function authoritativeGroup(stage) {
+    let group = authoritativeGroups.get(stage);
+    if (!group) { group = stage.interpolation.createBindGroup(stage.boids); authoritativeGroups.set(stage, group); }
+    return group;
+}
 
 function assert(condition, message) {
     if (!condition) throw new Error(message);
@@ -200,7 +207,8 @@ async function render(device, context, renderer, stage, readback, alpha) {
         stage.interpolation.update(200 + 100 * alpha);
         const texture = context.getCurrentTexture();
         const encoder = device.createCommandEncoder({ label: 'network interpolation render probe' });
-        renderer.draw(encoder, stage.boids.nextState, stage.drawCount, stage.camera.viewport(width, height));
+        renderer.draw(encoder, stage.boids.nextState, stage.drawCount, stage.camera.viewport(width, height),
+            stage.camera.bindGroup, authoritativeGroup(stage));
         encoder.copyTextureToBuffer({ texture }, { buffer: readback, bytesPerRow }, [width, height]);
         device.queue.submit([encoder.finish()]);
         return mappedBytes(readback);
@@ -218,7 +226,7 @@ async function renderOverride(device, context, renderer, stage, readback, bindGr
         });
         const viewport = stage.camera.viewport(width, height);
         pass.setViewport(viewport.x, viewport.y, viewport.width, viewport.height, 0, 1);
-        renderer.drawBoids(pass, stage.boids.nextState, stage.drawCount, bindGroup);
+        renderer.drawBoids(pass, stage.boids.nextState, stage.drawCount, bindGroup, authoritativeGroup(stage));
         pass.end();
         encoder.copyTextureToBuffer({ texture }, { buffer: readback, bytesPerRow }, [width, height]);
         device.queue.submit([encoder.finish()]);
@@ -393,8 +401,8 @@ async function run() {
     } finally {
         renderer?.destroy();
         disabledRenderer?.destroy();
-        stage?.interpolation.destroy();
-        disabledStage?.interpolation.destroy();
+        stage?.dispose();
+        disabledStage?.dispose();
         probe?.destroy();
         pixels?.destroy();
         states?.destroy();

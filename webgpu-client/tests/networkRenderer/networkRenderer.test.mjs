@@ -63,7 +63,12 @@ function makeRenderer() {
     const interpolation = { layout: {}, bindGroup: {},
         update(time) { events.push(['interpolate', time]); },
         destroy() { events.push(['interpolationDestroy']); } };
+    let stageDisposed = false;
     const stage = { camera, boids: { nextState: buffer }, interpolation, slotCapacity: 257, drawCount: 17, renderable: false,
+        get presentation() { return this.renderable ? { bank: 0, sequence: 0, drawBound: this.drawCount,
+            boids: this.boids, camera: this.camera, interpolationBindGroup: this.interpolation.bindGroup,
+            timing: { completionTime: 0, interval: 0 } } : undefined; },
+        dispose() { if (stageDisposed) return; stageDisposed = true; this.renderable = false; this.interpolation.destroy(); },
         get drawState() { return { status: this.renderable ? (this.drawCount ? 'ready' : 'empty') : 'decoding',
             drawBound: this.drawCount, slotCapacity: this.slotCapacity, completedSequence: 0 }; } };
     const context = { getCurrentTexture() { return { createView: () => ({}) }; } };
@@ -130,7 +135,7 @@ test('network pipeline keeps the decoded instance layout and fitted viewport wit
     r.renderer.dispose();
 });
 
-test('no render before a complete decode, no overlapping render submissions, and no render during the next decode', async () => {
+test('no render before a completed publication, no overlapping canvas submissions, and no render for terminal state', async () => {
     const r = makeRenderer();
     r.renderer.start();
     r.frames.tick(0);
@@ -225,6 +230,7 @@ test('actual stage makes decoded state renderable only after successful GPU comp
     const cameraPath = require.resolve(compiled('stage/networkCamera.js'));
     class Camera {
         update() {}
+        destroy() {}
     }
     require.cache[cameraPath] = { id: cameraPath, filename: cameraPath, loaded: true, exports: { NetworkCamera: Camera } };
     const { NetworkStage } = require(compiled('stage/networkStage.js'));
@@ -232,7 +238,8 @@ test('actual stage makes decoded state renderable only after successful GPU comp
     globalThis.GPUShaderStage = { COMPUTE: 1, VERTEX: 2 };
     let fence = deferred();
     const device = {
-        createBuffer: descriptor => descriptor,
+        lost: new Promise(() => {}),
+        createBuffer: descriptor => ({ ...descriptor, destroy() {} }),
         createBindGroupLayout: descriptor => descriptor,
         createPipelineLayout: descriptor => descriptor,
         createBindGroup: descriptor => descriptor,
@@ -240,7 +247,8 @@ test('actual stage makes decoded state renderable only after successful GPU comp
         createComputePipelineAsync: async descriptor => descriptor,
         pushErrorScope() {}, async popErrorScope() { return null; },
         createCommandEncoder() {
-            return { beginComputePass: () => ({ setPipeline() {}, setBindGroup() {}, dispatchWorkgroups() {}, end() {} }), finish: () => ({}) };
+            return { beginComputePass: () => ({ setPipeline() {}, setBindGroup() {}, dispatchWorkgroups() {}, end() {} }),
+                copyBufferToBuffer() {}, finish: () => ({}) };
         },
         queue: { writeBuffer() {}, submit() {}, onSubmittedWorkDone: () => fence.promise },
     };
@@ -255,7 +263,7 @@ test('actual stage makes decoded state renderable only after successful GPU comp
     assert.equal(stage.renderable, true);
     fence = deferred();
     const second = stage.decode(packet(1));
-    assert.equal(stage.renderable, false);
+    assert.equal(stage.renderable, true);
     fence.reject(new Error('decode failed'));
     await assert.rejects(second, /decode failed/);
     assert.equal(stage.renderable, false);

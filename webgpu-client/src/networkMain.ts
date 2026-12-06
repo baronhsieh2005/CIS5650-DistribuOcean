@@ -72,6 +72,7 @@ async function connect(): Promise<void> {
     let assignedCapacity = 0;
     let expectedClients = 0;
     let stage: NetworkStage | undefined;
+    let presentationReport: ReturnType<NetworkStage['presentationReport']> | undefined;
     let reference: ClientReference | undefined;
     let stopped = false;
     let stopReason: string | undefined;
@@ -90,6 +91,7 @@ async function connect(): Promise<void> {
         userAgent: navigator.userAgent, status: status.textContent,
         sessionStopReason: stopReason ?? null, cleanupError: cleanupError ?? null,
         sessionDiagnostics: diagnostics.report(performance.now()),
+        presentation: presentationReport ?? stage?.presentationReport() ?? null,
     }));
     const benchmarkButton = benchmark ? addReportButton('Download I1 AR benchmark (5s warmup, 30s sample)',
         'network-benchmark.json', () => ({ version: 1, cameraIndex, slotCapacity: assignedCapacity, expectedClients, endpoint: endpoint.href,
@@ -99,6 +101,7 @@ async function connect(): Promise<void> {
             packetTiming: 'decode-completion', byteScope: 'N1 simulation messages only',
             canvasIsXRTarget: false, sessionStopReason: stopReason ?? null, cleanupError: cleanupError ?? null,
             sessionDiagnostics: diagnostics.report(performance.now()),
+            presentation: presentationReport ?? stage?.presentationReport() ?? null,
             canvasAtExport: [canvas.width, canvas.height], devicePixelRatioAtExport: window.devicePixelRatio,
             userAgent: navigator.userAgent, status: status.textContent, ...benchmark.report(performance.now()) })) : undefined;
     if (benchmarkButton) benchmarkButton.disabled = true;
@@ -108,6 +111,9 @@ async function connect(): Promise<void> {
         if (stopped) return;
         stopped = true;
         stopReason = reason;
+        presentationReport = stage?.presentationReport();
+        stage?.dispose();
+        renderer?.dispose();
         diagnostics.stop(reason, performance.now());
         benchmark?.stop(performance.now());
         document.removeEventListener('visibilitychange', visibility);
@@ -121,7 +127,7 @@ async function connect(): Promise<void> {
             cleanupError = error instanceof Error ? error.message : String(error);
             diagnostics.cleanupFailed(cleanupError, performance.now());
         }).finally(() => {
-            stage?.interpolation.destroy();
+            stage?.dispose();
             stage = undefined;
             releaseGPU();
         });
@@ -230,7 +236,7 @@ async function connect(): Promise<void> {
             diagnostics.mark('decoder-initialization-started', performance.now());
             stage = await NetworkStage.create(gpu, assignment.slotCapacity, packetDecodeComputeSrc, interpolate);
             if (stopped || client?.closed) {
-                stage.interpolation.destroy();
+                stage.dispose();
                 return;
             }
             diagnostics.mark('decoder-initialized', performance.now());
@@ -260,25 +266,28 @@ async function connect(): Promise<void> {
             startXRRendering();
         },
         onPacket: async packet => {
+            if (stopped) return;
             if (!stage) throw new Error('Network stage not initialized');
-            const renderCamera = stage.camera;
+            const networkStage = stage;
             const cameraData = packet.newBoids.header.camera;
             if (gpuFailure) throw new Error(gpuFailure);
             const decodeStart = performance.now();
             diagnostics.decodeStarted(packet.update.header.sequence, decodeStart);
             try {
-                await stage.decode(packet);
+                await networkStage.decode(packet);
             } catch (error) {
+                if (stopped) return;
                 diagnostics.failure('stage-decode', error instanceof Error ? error.message : String(error), performance.now());
                 throw error;
             }
+            if (stopped || client?.closed) return;
             diagnostics.decodeCompleted(packet.update.header.sequence, performance.now());
             if (gpuFailure) throw new Error(gpuFailure);
             if (client?.closed) return;
             if (benchmark) benchmark.packet(performance.now(), decodeStart, NETWORK_PACKET_HEADER_BYTES +
                 packet.update.bytes.byteLength + packet.newBoids.bytes.byteLength);
             if (captureSequence === packet.update.header.sequence && !client?.closed) {
-                reference = await captureClientReference(gpu, stage, cameraIndex, packet);
+                reference = await captureClientReference(gpu, networkStage, cameraIndex, packet);
                 if (!client?.closed && !gpuFailure) {
                     referenceButton!.textContent = `Download camera ${cameraIndex} sequence ${captureSequence} reference`;
                     referenceButton!.disabled = false;
@@ -286,7 +295,7 @@ async function connect(): Promise<void> {
             }
             if (gpuFailure) throw new Error(gpuFailure);
             if (client?.closed) return;
-            cameraProjection.textContent = `(${cameraData.position.map(value => value.toFixed(2)).join(', ')}) · aspect ${renderCamera.aspectRatio.toFixed(3)}`;
+            cameraProjection.textContent = `(${cameraData.position.map(value => value.toFixed(2)).join(', ')}) · aspect ${networkStage.camera.aspectRatio.toFixed(3)}`;
             ++decoded;
             ++intervalCount;
             packetCount.textContent = decoded.toLocaleString();

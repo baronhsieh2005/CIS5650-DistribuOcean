@@ -2,7 +2,7 @@ import { mat4 } from 'wgpu-matrix';
 import { XR_SIMULATION_UNITS_PER_METER } from '../config';
 import type { TrackingView } from '../webxr/startup';
 import { Renderer } from '../renderer';
-import type { NetworkDrawState, NetworkStage } from '../stage/networkStage';
+import type { NetworkDrawState, NetworkPresentationGeneration, NetworkStage } from '../stage/networkStage';
 import { BoidRenderer } from './boidRenderer';
 
 export class NetworkRenderer extends Renderer {
@@ -12,6 +12,7 @@ export class NetworkRenderer extends Renderer {
     private disposed = false;
     private frames = 0;
     private measurementStart: number | undefined;
+    private framePresentation: NetworkPresentationGeneration | undefined;
 
     constructor(private readonly device: GPUDevice, context: GPUCanvasContext,
         private readonly canvas: HTMLCanvasElement, format: GPUTextureFormat,
@@ -23,12 +24,16 @@ export class NetworkRenderer extends Renderer {
     }
 
     prepareFrame(time: number): NetworkDrawState {
-        if (!this.disposed && this.stage.renderable) this.stage.interpolation.update(time);
+        // Borrow one generation until this synchronous frame has been encoded and submitted.
+        // Keeping it across an await would break the retired bank's queue-order guarantee.
+        this.framePresentation = this.disposed ? undefined : this.stage.presentation;
+        if (this.framePresentation) this.stage.interpolation.update(time, this.framePresentation.timing);
         return this.disposed ? { ...this.stage.drawState, status: 'disposed' } : this.stage.drawState;
     }
 
     drawXR(pass: GPURenderPassEncoder, view: TrackingView, index: number): boolean {
-        if (this.disposed || !this.stage.renderable || this.stage.drawCount === 0) return false;
+        const presentation = this.framePresentation;
+        if (this.disposed || !this.stage.renderable || !presentation || presentation.drawBound === 0) return false;
         let camera = this.xrCameras[index];
         if (!camera) {
             const buffer = this.device.createBuffer({ label: 'XR camera uniforms', size: 96,
@@ -45,7 +50,8 @@ export class NetworkRenderer extends Renderer {
         uniforms.set(view.transform.matrix.subarray(0, 3), 16);
         uniforms.set(view.transform.matrix.subarray(4, 7), 20);
         this.device.queue.writeBuffer(camera.buffer, 0, uniforms);
-        this.boidRenderer.drawBoids(pass, this.stage.boids.nextState, this.stage.drawCount, camera.bindGroup);
+        this.boidRenderer.drawBoids(pass, presentation.boids.nextState, presentation.drawBound,
+            camera.bindGroup, presentation.interpolationBindGroup);
         return true;
     }
 
@@ -53,8 +59,9 @@ export class NetworkRenderer extends Renderer {
         if (this.disposed) return;
         this.disposed = true;
         this.stop();
+        this.framePresentation = undefined;
         this.boidRenderer.destroy();
-        this.stage.interpolation.destroy();
+        this.stage.dispose();
         for (const camera of this.xrCameras) camera?.buffer.destroy();
         this.xrCameras.length = 0;
     }
@@ -64,9 +71,11 @@ export class NetworkRenderer extends Renderer {
         try {
             if (this.stage.renderable && !this.framePending && this.resizeCanvas()) {
                 this.prepareFrame(performance.now());
-                const viewport = this.stage.camera.viewport(this.canvas.width, this.canvas.height);
+                const presentation = this.framePresentation!;
+                const viewport = presentation.camera.viewport(this.canvas.width, this.canvas.height);
                 const encoder = this.device.createCommandEncoder({ label: 'network boid frame' });
-                this.boidRenderer.draw(encoder, this.stage.boids.nextState, this.stage.drawCount, viewport);
+                this.boidRenderer.draw(encoder, presentation.boids.nextState, presentation.drawBound, viewport,
+                    presentation.camera.bindGroup, presentation.interpolationBindGroup);
                 this.device.queue.submit([encoder.finish()]);
                 this.framePending = true;
                 this.onFrameEvent?.('submit', performance.now());

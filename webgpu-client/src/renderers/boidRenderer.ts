@@ -53,7 +53,8 @@ export class BoidRenderer {
     this.depthTexture = undefined;
   }
 
-  draw(encoder: GPUCommandEncoder, vertexBuffer: GPUBuffer, count: number, viewport?: CameraViewport): void {
+  draw(encoder: GPUCommandEncoder, vertexBuffer: GPUBuffer, count: number, viewport?: CameraViewport,
+    cameraBindGroup = this.camera.bindGroup, networkBindGroup = this.network?.bindGroup): void {
     const pass=encoder.beginRenderPass({
       label:'boids draw',
       colorAttachments:[{
@@ -68,14 +69,15 @@ export class BoidRenderer {
       pass.setViewport(viewport.x, viewport.y, viewport.width, viewport.height, 0, 1);
     }
 
-    this.drawBoids(pass, vertexBuffer, count);
+    this.drawBoids(pass, vertexBuffer, count, cameraBindGroup, networkBindGroup);
     pass.end();
   }
 
-  drawBoids(pass: GPURenderPassEncoder, vertexBuffer: GPUBuffer, count: number, cameraBindGroup = this.camera.bindGroup): void {
+  drawBoids(pass: GPURenderPassEncoder, vertexBuffer: GPUBuffer, count: number,
+    cameraBindGroup = this.camera.bindGroup, networkBindGroup = this.network?.bindGroup): void {
       pass.setPipeline(this.pipeline);
       pass.setBindGroup(0, cameraBindGroup);
-      if (this.network) pass.setBindGroup(1, this.network.bindGroup);
+      if (networkBindGroup) pass.setBindGroup(1, networkBindGroup);
       pass.setVertexBuffer(0, vertexBuffer);
       pass.draw(3, count);
   }
