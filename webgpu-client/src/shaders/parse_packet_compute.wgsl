@@ -112,6 +112,10 @@ fn copyNextToPrevious(@builtin(global_invocation_id) gid: vec3<u32>) {
 
   previousState[slot] = nextState[slot];
   newBoidMap[slot] = 0u;
+  if (slot >= packet.updateCount) {
+    nextState[slot].positionAndActive = vec4f(0.0);
+    nextState[slot].forwardOrVelocity = vec4f(0.0);
+  }
 }
 
 @compute @workgroup_size(256)
@@ -132,8 +136,11 @@ fn applyUpdates(@builtin(global_invocation_id) gid: vec3<u32>) {
 
   let delta = vec3f(f32(updateData.posDeltaX), f32(updateData.posDeltaY),
     f32(updateData.posDeltaZ)) * NETWORK_COMPRESS_POS_SCALAR;
-  nextState[slot].positionAndActive.xyz += delta;
-  nextState[slot].positionAndActive.w = 1.0;
+  nextState[slot].positionAndActive = vec4f(nextState[slot].positionAndActive.xyz + delta, 1.0);
+  let movementLengthSquared = dot(delta, delta);
+  if (movementLengthSquared > 1.0e-12) {
+    nextState[slot].forwardOrVelocity = vec4f(delta * inverseSqrt(movementLengthSquared), 0.0);
+  }
 }
 
 @compute @workgroup_size(256)
@@ -175,10 +182,6 @@ fn applyNewBoids(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
 
   nextState[slot].positionAndActive = vec4f(position, 1.0);
-  let movement = position - previousState[slot].positionAndActive.xyz;
-  let movementLengthSquared = dot(movement, movement);
-  let forward = select(vec3f(0.0), movement * inverseSqrt(movementLengthSquared),
-    movementLengthSquared > 1.0e-12);
-  nextState[slot].forwardOrVelocity = vec4f(forward, 0.0);
+  nextState[slot].forwardOrVelocity = vec4f(0.0);
   newBoidMap[slot] = 1u;
 }

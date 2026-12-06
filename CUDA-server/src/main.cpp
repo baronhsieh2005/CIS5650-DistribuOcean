@@ -9,9 +9,15 @@
 #include "main.hpp"
 #include "kernel.h"
 #include "glintVisualizer.h"
+#if DISTRIBUOCEAN_ENABLE_NETWORK
+#include "network/networkHost.hpp"
+#include <charconv>
+#include <string_view>
+#endif
 
 #include <atomic>
 #include <chrono>
+#include <csignal>
 #include <iostream>
 #include <memory>
 #include <random>
@@ -24,22 +30,82 @@
 
 std::unique_ptr<std::thread> network_packet_create_thread;
 
+namespace {
+  static_assert(std::atomic<bool>::is_always_lock_free);
+  std::atomic<bool> stopRequested{false};
+
+  void requestStop(int) {
+    stopRequested.store(true);
+  }
+
+  bool shouldStop() {
+#if DISTRIBUOCEAN_ENABLE_NETWORK
+    if (Boids::networkHostFailed()) return true;
+#endif
+    return stopRequested.load();
+  }
+
+#if DISTRIBUOCEAN_ENABLE_NETWORK
+  bool parseUint32(std::string_view text, uint32_t &value) {
+    const auto result = std::from_chars(text.data(), text.data() + text.size(), value);
+    return result.ec == std::errc{} && result.ptr == text.data() + text.size();
+  }
+#endif
+}
+
 /**
 * C main function.
 */
 int main(int argc, char* argv[]) {
   projectName = "5650 CUDA Intro: Boids";
+  uint32_t packetCameraCount = NUM_VIRTUAL_CAMERAS;
 
-  if (init(argc, argv)) {
-    mainLoop();
-    Boids::stopPhoneNetworkSendLoops();
-    Boids::stopNetworkPacketCreationLoop();
-    network_packet_create_thread->join();
-    Boids::endSimulation();
-    return 0;
-  } else {
+#if DISTRIBUOCEAN_ENABLE_NETWORK
+  if (argc != 1) {
+    uint32_t expectedClients = 0;
+    uint32_t port = 0;
+    if (argc != 4 || std::string_view(argv[1]) != "--network-auto-start" ||
+        !parseUint32(argv[2], expectedClients) || expectedClients == 0 ||
+        expectedClients > NUM_VIRTUAL_CAMERAS || !parseUint32(argv[3], port) ||
+        port == 0 || port > 65535) {
+      std::cerr << "Usage: cis5650_boids [--network-auto-start <expected-clients> <port>]\n";
+      return 1;
+    }
+    try {
+      packetCameraCount = expectedClients;
+      Boids::startNetworkHost(packetCameraCount, expectedClients, static_cast<uint16_t>(port));
+      std::cout << "Listening on 127.0.0.1:" << Boids::networkHostPort()
+        << " for " << expectedClients << " ready clients" << std::endl;
+    } catch (const std::exception &error) {
+      std::cerr << error.what() << '\n';
+      return 1;
+    }
+  }
+#else
+  if (argc != 1) {
+    std::cerr << "Networking requires DISTRIBUOCEAN_ENABLE_NETWORK=ON\n";
     return 1;
   }
+#endif
+  std::signal(SIGINT, requestStop);
+  if (!init(argc, argv, packetCameraCount)) {
+#if DISTRIBUOCEAN_ENABLE_NETWORK
+    Boids::stopNetworkHost();
+#endif
+    return 1;
+  }
+  network_packet_create_thread = std::make_unique<std::thread>(Boids::networkPacketCreationLoop);
+  mainLoop();
+  Boids::stopNetworkPacketCreationLoop();
+  network_packet_create_thread->join();
+  Boids::endSimulation();
+#if DISTRIBUOCEAN_ENABLE_NETWORK
+  const bool networkFailed = Boids::networkHostFailed();
+  Boids::stopNetworkHost();
+  return networkFailed ? 1 : 0;
+#else
+  return 0;
+#endif
 }
 
 //-------------------------------
@@ -96,7 +162,7 @@ void initializeVirtualCameras() {
 /**
 * Initialization of CUDA and GLFW.
 */
-bool init(int argc, char **argv) {
+bool init(int argc, char **argv, uint32_t packetCameraCount) {
   // Set window title to "Student Name: [SM 2.0] GPU Name"
   cudaDeviceProp deviceProp;
   int gpuDevice = 0;
@@ -116,8 +182,6 @@ bool init(int argc, char **argv) {
   std::ostringstream ss;
   ss << projectName << " [SM " << major << "." << minor << " " << deviceProp.name << "]";
   deviceName = ss.str();
-
-  network_packet_create_thread = std::make_unique<std::thread>(Boids::networkPacketCreationLoop);
 
   initializeVirtualCameras();
 
@@ -172,9 +236,10 @@ bool init(int argc, char **argv) {
 #endif
   updateAllCameras();
 
-  networkCameras.resize(cameras.size());
-  networkCameraChanged = std::make_unique<bool[]>(cameras.size());
-  for (std::size_t cameraIndex = 0; cameraIndex < cameras.size(); ++cameraIndex) {
+  // Keep the full inspection-camera array and allocate only the fixed packet prefix.
+  networkCameras.resize(packetCameraCount);
+  networkCameraChanged = std::make_unique<bool[]>(packetCameraCount);
+  for (std::size_t cameraIndex = 0; cameraIndex < networkCameras.size(); ++cameraIndex) {
     networkCameras[cameraIndex] = {
       cameras[cameraIndex].getPosition(),
       cameras[cameraIndex].getProjMat(),
@@ -283,12 +348,26 @@ void initShaders(GLuint * program) {
     cudaGLMapBufferObject((void**)&dptrVertVelocities, boidVBO_velocities);
 #endif
 
+    uint32_t phoneCount = static_cast<uint32_t>(networkCameras.size());
+#if DISTRIBUOCEAN_ENABLE_NETWORK
+    if (Boids::networkHostEnabled() && !Boids::networkHostStreaming()) {
+      phoneCount = 0;
+    }
+#endif
 #if SIMULATION_TYPE == GRID_SIMULATION
-    Boids::stepSimulationCoherentGrid(DT, networkCameras.data(), networkCameraChanged.get(),
-      static_cast<uint32_t>(networkCameras.size()));
+    Boids::stepSimulationCoherentGrid(DT, networkCameras.data(), networkCameraChanged.get(), phoneCount);
 #elif SIMULATION_TYPE == GLINT_SIMULATION
-    Boids::stepSimulationGlint(DT, networkCameras.data(), networkCameraChanged.get(),
-      static_cast<uint32_t>(networkCameras.size()));
+    Boids::stepSimulationGlint(DT, networkCameras.data(), networkCameraChanged.get(), phoneCount);
+#endif
+#if DISTRIBUOCEAN_ENABLE_NETWORK
+    for (uint32_t cameraIndex = 0; cameraIndex < phoneCount; ++cameraIndex) {
+      Boids::CameraPose pose;
+      if (Boids::consumeCameraPose(cameraIndex, pose)) {
+        cameras[cameraIndex].setPose(pose.position, pose.orientation);
+        updateLocalCamera(cameraIndex);
+        updateNetworkCamera(cameraIndex);
+      }
+    }
 #endif
     const double currentTime = simulationClockSeconds();
 #if !VISUALIZE || DEBUG_MODE || DEBUG_GLINT_PIPELINE_TIMINGS || DEBUG_GLINT_TREE_UPDATES
@@ -333,7 +412,7 @@ void initShaders(GLuint * program) {
     int frame = 0;
 
 
-    while (!glfwWindowShouldClose(window)) {
+    while (!shouldStop() && !glfwWindowShouldClose(window)) {
       glfwPollEvents();
 
       frame++;
@@ -385,7 +464,7 @@ void initShaders(GLuint * program) {
     glfwDestroyWindow(window);
     glfwTerminate();
 #else
-    while (true) {
+    while (!shouldStop()) {
       runCUDA();
     }
 #endif
@@ -595,6 +674,10 @@ void initShaders(GLuint * program) {
   }
 
   void updateNetworkCamera(std::size_t cameraIndex) {
+    // Local inspection can select cameras outside the live packet prefix.
+    if (cameraIndex >= networkCameras.size()) {
+      return;
+    }
     networkCameras[cameraIndex] = {
       cameras[cameraIndex].getPosition(),
       cameras[cameraIndex].getProjMat(),

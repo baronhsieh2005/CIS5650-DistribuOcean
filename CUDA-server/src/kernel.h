@@ -98,10 +98,10 @@ namespace Boids {
     inline std::binary_semaphore network_packet_build_done{0};
 #endif
     inline std::atomic<bool> network_packet_request_outstanding{false};
-    inline bool stop_network_packet_creation_loop = false;
+    inline std::atomic<bool> stop_network_packet_creation_loop{false};
     inline bool ready_request_network_packet = false;
     inline std::mutex ready_request_network_packet_lock;
-    inline std::unique_ptr<std::latch> network_data_done_sending_latch;
+    inline std::shared_ptr<std::latch> network_data_done_sending_latch;
     inline std::atomic<uint32_t> completedNetworkPackets{0};
     void requestNetworkPacket(const CameraCullData *cameras, bool *cameraChanged,
                               uint32_t phoneCount);

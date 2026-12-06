@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Distribu(o)cean — Network renderer</title>
+    <style>
+        body { margin: 0; background: #080d15; color: #eee; font-family: system-ui, sans-serif; }
+        main { max-width: 960px; margin: 0 auto; padding: 24px; }
+        input, button { font: inherit; padding: 8px; margin: 4px 0; }
+        input { box-sizing: border-box; width: 100%; }
+        canvas { display: block; width: 100%; height: min(60vh, 540px); background: #05080d; }
+        dl { background: #0b1426; padding: 16px; border-radius: 8px; }
+        dt { color: #9caec7; font-size: 13px; }
+        dd { margin: 4px 0 16px; overflow-wrap: anywhere; }
+    </style>
+</head>
+<body>
+    <main>
+        <h1>Distribu(o)cean</h1>
+        <p>Live CUDA boids rendered from the assigned host camera.</p>
+        <label for="hostUrl">Host WebSocket URL</label>
+        <input id="hostUrl" type="url" placeholder="wss://host:8443/ws" />
+        <button id="connectButton">Connect</button>
+        <button id="disconnectButton" disabled>Disconnect</button>
+        <canvas id="networkCanvas" aria-label="Live boid simulation"></canvas>
+        <dl>
+            <dt>Status</dt><dd id="status" role="status">Not connected</dd>
+            <dt>Assignment</dt><dd id="cameraInfo">—</dd>
+            <dt>Host camera position and aspect</dt><dd id="cameraProjection">—</dd>
+            <dt>Decoded packets</dt><dd id="packetCount">0</dd>
+            <dt>Decode completion rate</dt><dd id="updateRate">—</dd>
+            <dt>Render submission rate</dt><dd id="renderRate">—</dd>
+            <dt>Last decoded sequence</dt><dd id="lastSequence">—</dd>
+            <dt>Latest packed record counts</dt><dd id="recordCounts">—</dd>
+        </dl>
+        <a href="/" style="color: #9caec7">Local simulation</a>
+    </main>
+    <script type="module" src="/src/networkMain.ts"></script>
+</body>
+</html>

@@ -50,6 +50,8 @@ include_directories(${GLM_INCLUDE_DIRS})
 
 find_package(CCCL REQUIRED)
 
+option(DISTRIBUOCEAN_ENABLE_NETWORK "Build the standalone WebSocket transport into the CUDA host" OFF)
+
 set(headers
     src/config.h
     src/glintVisualizer.h
@@ -86,6 +88,26 @@ source_group(Sources FILES ${sources})
 add_executable(${CMAKE_PROJECT_NAME} ${sources} ${headers})
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(${CMAKE_PROJECT_NAME} ${GL_LIBRARIES} CCCL::Thrust)
+if(DISTRIBUOCEAN_ENABLE_NETWORK)
+    find_package(Boost 1.83 CONFIG REQUIRED)
+    find_package(Threads REQUIRED)
+    add_library(distribuocean_network STATIC
+        src/network/packetWire.cpp
+        src/network/webSocketServer.cpp
+        src/network/networkSession.cpp
+        src/network/networkHost.cpp
+    )
+    target_compile_features(distribuocean_network PRIVATE cxx_std_20)
+    target_link_libraries(distribuocean_network PRIVATE Boost::headers Threads::Threads)
+    if(WIN32)
+        target_compile_definitions(distribuocean_network PRIVATE _WIN32_WINNT=0x0A00 WIN32_LEAN_AND_MEAN NOMINMAX)
+        target_link_libraries(distribuocean_network PRIVATE ws2_32 mswsock)
+    endif()
+    target_link_libraries(${CMAKE_PROJECT_NAME} distribuocean_network)
+    target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE DISTRIBUOCEAN_ENABLE_NETWORK=1)
+else()
+    target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE DISTRIBUOCEAN_ENABLE_NETWORK=0)
+endif()
 if(CMAKE_VERSION VERSION_LESS "3.23.0")
     set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES CUDA_ARCHITECTURES OFF)
 elseif(CMAKE_VERSION VERSION_LESS "3.24.0")
@@ -113,9 +135,16 @@ set(BOIDS_RELEASE_CONFIGURE_ARGS
     -B "${BOIDS_RELEASE_BUILD_DIR}"
     -G "${CMAKE_GENERATOR}"
     -DCMAKE_BUILD_TYPE=Release
+    "-DDISTRIBUOCEAN_ENABLE_NETWORK=${DISTRIBUOCEAN_ENABLE_NETWORK}"
     "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}"
     "-DCMAKE_CUDA_COMPILER=${CMAKE_CUDA_COMPILER}"
 )
+if(CMAKE_TOOLCHAIN_FILE)
+    list(APPEND BOIDS_RELEASE_CONFIGURE_ARGS "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
+endif()
+if(VCPKG_TARGET_TRIPLET)
+    list(APPEND BOIDS_RELEASE_CONFIGURE_ARGS "-DVCPKG_TARGET_TRIPLET=${VCPKG_TARGET_TRIPLET}")
+endif()
 if(CMAKE_CUDA_HOST_COMPILER)
     list(APPEND BOIDS_RELEASE_CONFIGURE_ARGS
         "-DCMAKE_CUDA_HOST_COMPILER=${CMAKE_CUDA_HOST_COMPILER}")

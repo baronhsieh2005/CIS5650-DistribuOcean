@@ -83,6 +83,6 @@ void runCUDA();
 //====================================
 // Setup/init Stuff
 //====================================
-bool init(int argc, char **argv);
+bool init(int argc, char **argv, uint32_t packetCameraCount);
 void initVAO();
 void initShaders(GLuint *program);

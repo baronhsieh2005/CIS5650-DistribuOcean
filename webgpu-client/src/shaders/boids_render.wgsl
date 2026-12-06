@@ -14,8 +14,10 @@ struct VertexOutput {
 
 @group(0) @binding(0) var<uniform> camera: Camera;
 
-@vertex
-fn vertex(@builtin(vertex_index) vertexIndex: u32, boid: BoidVertex) -> VertexOutput {
+fn makeBoidVertex(vertexIndex: u32, boid: BoidVertex) -> VertexOutput {
+    if (boid.position.w == 0.0) {
+        return VertexOutput(vec4<f32>(2.0, 2.0, 2.0, 1.0), vec3<f32>(0.0));
+    }
     let triangle = array<vec2<f32>, 3>(
         vec2<f32>(1.6, 0.0),
         vec2<f32>(-1.0, 0.7),
@@ -27,11 +29,16 @@ fn vertex(@builtin(vertex_index) vertexIndex: u32, boid: BoidVertex) -> VertexOu
     let forward = select(vec2<f32>(1.0, 0.0), screenVelocity * inverseSqrt(max(length2, 0.000001)), length2 > 0.000001);
     let side = vec2<f32>(-forward.y, forward.x);
     let local = triangle[vertexIndex];
-    let offset = forward * local.x + side * local.y;
+    let offset = (forward * local.x + side * local.y) * 0.25;
     let worldPosition = boid.position.xyz + camera.right.xyz * offset.x + camera.up.xyz * offset.y;
     let clip = camera.viewProjection * vec4<f32>(worldPosition, 1.0);
     let color = clamp(abs(velocity) * 0.6 + vec3<f32>(0.28, 0.48, 0.67), vec3<f32>(0.1), vec3<f32>(1.0));
     return VertexOutput(clip, color);
+}
+
+@vertex
+fn vertex(@builtin(vertex_index) vertexIndex: u32, boid: BoidVertex) -> VertexOutput {
+    return makeBoidVertex(vertexIndex, boid);
 }
 
 @fragment

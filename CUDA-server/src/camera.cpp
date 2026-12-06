@@ -44,8 +44,14 @@ void Camera::move(float forwardDistance, float rightDistance, float upDistance) 
 
 void Camera::update(float aspectRatio) {
   const glm::mat4 projection = glm::perspective(kFovy, aspectRatio, kNearPlane, kFarPlane);
-  const glm::mat4 view = glm::lookAt(position, lookAt, glm::vec3(0.0f, 0.0f, 1.0f));
+  const glm::mat4 view = glm::lookAt(position, lookAt, up);
   projMat = projection * view;
+}
+
+void Camera::setPose(const glm::vec3 &newPosition, const glm::quat &orientation) {
+  position = newPosition;
+  lookAt = position + orientation * glm::vec3(0.0f, 0.0f, -1.0f);
+  up = orientation * glm::vec3(0.0f, 1.0f, 0.0f);
 }
 
 const glm::mat4& Camera::getProjMat() const {

@@ -1,4 +1,6 @@
 export const DEFAULT_BOIDS = 20;
+// Simulation units represented by one meter of physical XR movement.
+export const XR_SIMULATION_UNITS_PER_METER = 10;
 export const MAX_BOIDS = 100_000;
 export const MAX_SORT_SIZE = 131_072;
 export const GRID_SIDE = 22;
