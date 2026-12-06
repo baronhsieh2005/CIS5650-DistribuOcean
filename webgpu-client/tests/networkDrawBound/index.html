@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>O3 Draw-bound verification</title>
+</head>
+<body>
+    <h1>O3 Draw-bound GPU tests</h1>
+    <p>This deterministic WebGPU probe runs the production decoder and I1 render shaders.
+        It compares prefix and capacity draws, including empty and reused slots.
+        It does not open WebXR or measure AR performance.</p>
+    <canvas id="probeCanvas" width="256" height="256" aria-label="Draw-bound test output"></canvas>
+    <pre id="result" role="status">Running draw-bound GPU tests</pre>
+    <script type="module" src="./drawBoundGpu.test.mjs"></script>
+</body>
+</html>

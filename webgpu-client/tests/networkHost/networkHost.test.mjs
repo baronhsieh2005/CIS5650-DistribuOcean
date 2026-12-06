@@ -85,6 +85,8 @@ test('serialization failure disconnects only the affected camera', { timeout: 30
     assert.equal(failed.received, 2);
     assert.ok(!failed.failure);
     assert.ok(server.errors().includes('packet serialization failed'));
+    await waitFor(() => server.errors().includes('firstApplicationFailure="packet serialization failed"'),
+        'serialization failure cause');
     await received(healthy, 12);
     await closeClient(healthy);
 });
@@ -123,6 +125,11 @@ test('a receiver withholding acknowledgments cannot accumulate more than four pa
     assert.ok(!clients[0].failure);
     assert.ok(clients[0].received > 0 && clients[0].received <= 4);
     assert.ok(server.errors().includes('unacknowledged packet limit reached'));
+    const aborted = await waitFor(() => server.errors().split(/\r?\n/).slice(0, -1).find(line =>
+        line.includes('event=producer-abort') && line.includes('firstApplicationFailure="unacknowledged packet limit reached"')),
+        'unacknowledged window diagnostic');
+    assert.ok(aborted?.includes('outstandingPackets=4'));
+    assert.ok(aborted?.includes('observedSequence=4'));
     await received(clients[1], 12);
     await closeClient(clients[1]);
 });
@@ -136,6 +143,8 @@ test('acknowledgments for a future sequence are rejected without affecting anoth
     clients[0].socket.send(new Uint8Array([0x44, 0x4f, 1, 4, 7, 0, 0, 0]));
     await waitFor(() => clients[0].closed, 'invalid acknowledgment disconnection');
     assert.ok(server.errors().includes('invalid packet acknowledgment'));
+    await waitFor(() => server.errors().includes('observedSequence=7'), 'invalid ACK sequence diagnostic');
+    assert.ok(server.errors().includes('lastSocketQueuedSequence='));
     await received(clients[1], 12);
     await closeClient(clients[1]);
 });
@@ -194,4 +203,77 @@ test('malformed acknowledgment is rejected', { timeout: 30000 }, async t => {
     client.socket.send(new Uint8Array([0x44, 0x4f, 1, 4]));
     await waitFor(() => client.closed, 'malformed acknowledgment disconnection');
     assert.ok(!client.failure);
+    await waitFor(() => server.errors().includes('event=disconnected'), 'host disconnect snapshot');
+    assert.ok(server.errors().includes('firstApplicationFailure="malformed packet acknowledgment"'));
+    assert.ok(server.errors().includes('messageBytes=4'));
+    assert.equal(server.errors().split(/\r?\n/).filter(line =>
+        line.includes('component=websocket event=close')).length, 1);
+    assert.ok(server.errors().includes('reason="application rejected message"'));
+});
+
+function poseMessage(values = [1, 2, 3, 0, 0, 0, 1]) {
+    const bytes = new Uint8Array(32);
+    bytes.set([0x44, 0x4f, 1, 5]);
+    const view = new DataView(bytes.buffer);
+    values.forEach((value, index) => view.setFloat32(4 + index * 4, value, true));
+    return bytes;
+}
+
+for (const scenario of [
+    { name: 'pose length', message: () => poseMessage().slice(0, 31), reason: 'camera pose length mismatch' },
+    { name: 'nonfinite pose field', message: () => poseMessage([NaN, 2, 3, 0, 0, 0, 1]), reason: 'camera pose field not finite', field: 0 },
+    { name: 'zero quaternion', message: () => poseMessage([1, 2, 3, 0, 0, 0, 0]), reason: 'camera pose quaternion invalid' },
+    { name: 'overflowing quaternion norm', message: () => poseMessage([1, 2, 3, 3e38, 0, 0, 1]), reason: 'camera pose quaternion invalid' },
+]) {
+    test(`S1 identifies ${scenario.name} rejection without changing other clients`, { timeout: 30000 }, async t => {
+        const server = await startServer(t, 2);
+        const clients = [connect(server.port, 0, verifyNormalPacket), connect(server.port, 0, verifyNormalPacket)];
+        await Promise.all(clients.map(assigned));
+        clients.forEach(ready);
+        await received(clients[0], 1);
+        clients[0].socket.send(scenario.message());
+        await waitFor(() => clients[0].closed, 'pose rejection');
+        await waitFor(() => server.errors().includes(`firstApplicationFailure="${scenario.reason}"`), 'specific pose diagnostic');
+        if (scenario.field !== undefined) assert.ok(server.errors().includes(`poseField=${scenario.field}`));
+        assert.ok(server.errors().includes('acknowledgedPackets='));
+        assert.ok(server.errors().includes('socketQueuedPackets='));
+        await received(clients[1], 12);
+        assert.ok(!clients[1].closed && !clients[1].failure);
+        await closeClient(clients[1]);
+    });
+}
+
+test('S1 keeps valid normalized and non-unit camera poses accepted', { timeout: 30000 }, async t => {
+    const server = await startServer(t, 1);
+    const client = connect(server.port, 0, verifyNormalPacket);
+    await assigned(client);
+    ready(client);
+    await received(client, 1);
+    client.socket.send(poseMessage());
+    client.socket.send(poseMessage([1, 2, 3, 0, 0, 0, 2]));
+    await received(client, 4);
+    assert.ok(!client.closed && !client.failure);
+    assert.ok(!server.errors().includes('event=rejected'));
+    await closeClient(client);
+    await waitFor(() => server.errors().includes('peerCloseCode=1000'), 'peer close diagnostic');
+    assert.equal(server.errors().split(/\r?\n/).filter(line =>
+        line.includes('component=websocket event=close')).length, 1);
+});
+
+test('S1 replaces pre-start diagnostic state when a camera is reassigned', { timeout: 30000 }, async t => {
+    const server = await startServer(t, 1);
+    const rejected = connect(server.port);
+    await assigned(rejected);
+    rejected.socket.send(new Uint8Array([0x44, 0x4f, 1, 3]));
+    await waitFor(() => rejected.closed, 'pre-start invalid control rejection');
+    await waitFor(() => server.errors().includes('unexpected client control type; expected READY'), 'pre-start control diagnostic');
+    const replacement = connect(server.port, 0, verifyNormalPacket);
+    await assigned(replacement);
+    ready(replacement);
+    await received(replacement, 3);
+    await closeClient(replacement);
+    const snapshot = await waitFor(() => server.errors().split(/\r?\n/).slice(0, -1).find(line =>
+        line.includes('component=host event=disconnected client=2 ')), 'replacement disconnect snapshot');
+    assert.ok(!snapshot.includes('firstApplicationFailure='));
+    assert.ok(snapshot.includes('phase=streaming'));
 });

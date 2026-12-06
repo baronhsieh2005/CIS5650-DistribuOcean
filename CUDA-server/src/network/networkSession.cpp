@@ -54,8 +54,9 @@ std::optional<uint32_t> Boids::parsePacketAcknowledgment(std::span<const std::by
 }
 
 Boids::NetworkSession::NetworkSession(uint32_t cameraCount, uint32_t expectedClients,
-    uint32_t slotCapacity, SendCallback send, DisconnectCallback disconnect)
-    : slotCapacity(slotCapacity), send(std::move(send)), disconnect(std::move(disconnect)) {
+    uint32_t slotCapacity, SendCallback send, DisconnectCallback disconnect, DiagnosticCallback diagnostic)
+    : slotCapacity(slotCapacity), send(std::move(send)), disconnect(std::move(disconnect)),
+    diagnostic(std::move(diagnostic)) {
     if (expectedClients == 0 || expectedClients > cameraCount ||
         slotCapacity == 0 || slotCapacity > NEW_BOID_SLOT_MASK || !this->send || !this->disconnect) {
         throw std::invalid_argument("Invalid network session configuration");
@@ -65,6 +66,7 @@ Boids::NetworkSession::NetworkSession(uint32_t cameraCount, uint32_t expectedCli
 
 void Boids::NetworkSession::onConnected(ClientId clientId) {
     if (phase != Phase::Collecting) {
+        diagnose(clientId, "session does not accept late clients");
         disconnect(clientId);
         return;
     }
@@ -79,12 +81,14 @@ void Boids::NetworkSession::onConnected(ClientId clientId) {
             participant.clientId = clientId;
             if (!send(clientId, assignmentMessage(cameraIndex, slotCapacity,
                 static_cast<uint32_t>(participants.size())))) {
+                diagnose(clientId, "camera assignment send failed");
                 onDisconnected(clientId);
                 disconnect(clientId);
             }
             return;
         }
     }
+    diagnose(clientId, "session participant limit reached");
     disconnect(clientId);
 }
 
@@ -99,6 +103,11 @@ void Boids::NetworkSession::onDisconnected(ClientId clientId) {
 
 bool Boids::NetworkSession::onMessage(ClientId clientId, std::span<const std::byte> message) {
     if (phase != Phase::Collecting || !isReadyMessage(message)) {
+        if (phase != Phase::Collecting) diagnose(clientId, "session control received outside collecting phase", message.size());
+        else if (message.size() != 4) diagnose(clientId, "READY message length mismatch", message.size());
+        else if (!std::equal(CONTROL_PREFIX.begin(), CONTROL_PREFIX.end(), message.begin()))
+            diagnose(clientId, "READY message prefix or version mismatch", message.size());
+        else diagnose(clientId, "unexpected client control type; expected READY", message.size());
         return false;
     }
     for (auto &participant : participants) {
@@ -107,6 +116,7 @@ bool Boids::NetworkSession::onMessage(ClientId clientId, std::span<const std::by
             return true;
         }
     }
+    diagnose(clientId, "READY received from unassigned client", message.size());
     return false;
 }
 
@@ -123,7 +133,9 @@ bool Boids::NetworkSession::tryStart() {
     }
     phase = Phase::Starting;
     for (const auto &participant : participants) {
+        const auto clientId = participant.clientId;
         if (!participant.clientId || !send(*participant.clientId, controlMessage(START))) {
+            if (clientId) diagnose(*clientId, "START send failed");
             failStart();
             return false;
         }
@@ -149,12 +161,38 @@ std::optional<Boids::NetworkSession::ClientId> Boids::NetworkSession::clientForC
     return participants[cameraIndex].clientId;
 }
 
+std::optional<uint32_t> Boids::NetworkSession::cameraForClient(ClientId clientId) const {
+    for (uint32_t cameraIndex = 0; cameraIndex < participants.size(); ++cameraIndex) {
+        if (participants[cameraIndex].clientId == clientId) return cameraIndex;
+    }
+    return std::nullopt;
+}
+
+const char *Boids::NetworkSession::phaseName() const {
+    switch (phase) {
+        case Phase::Collecting: return "collecting";
+        case Phase::Starting: return "starting";
+        case Phase::Streaming: return "streaming";
+        case Phase::Failed: return "failed";
+    }
+    return "unknown";
+}
+
+void Boids::NetworkSession::diagnose(ClientId clientId, const char *reason, std::size_t bytes) const noexcept {
+    try {
+        if (diagnostic) diagnostic(clientId, reason, bytes);
+    } catch (...) {
+        // Observing a rejection must not change session policy.
+    }
+}
+
 void Boids::NetworkSession::failStart() {
     phase = Phase::Failed;
     for (auto &participant : participants) {
         const auto clientId = participant.clientId;
         participant = {};
         if (clientId) {
+            diagnose(*clientId, "START barrier failed");
             disconnect(*clientId);
         }
     }

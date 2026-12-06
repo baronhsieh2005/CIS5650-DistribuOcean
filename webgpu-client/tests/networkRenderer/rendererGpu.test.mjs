@@ -88,7 +88,8 @@ async function render(device, context, renderer, stage, readback) {
     return checkedGpuWork(device, async () => {
         const texture = context.getCurrentTexture();
         const encoder = device.createCommandEncoder({ label: 'network boid render probe' });
-        renderer.draw(encoder, stage.boids.nextState, stage.slotCapacity, stage.camera.viewport(width, height));
+        renderer.draw(encoder, stage.boids.nextState, stage.drawCount, stage.camera.viewport(width, height),
+            stage.camera.bindGroup);
         encoder.copyTextureToBuffer({ texture }, { buffer: readback, bytesPerRow }, [width, height]);
         device.queue.submit([encoder.finish()]);
         await readback.mapAsync(GPUMapMode.READ);
@@ -104,7 +105,7 @@ async function run() {
     const device = await initWebGPU();
     const context = canvas.getContext('webgpu');
     assert(context, 'WebGPU canvas unavailable');
-    let renderer;
+    let renderer, stage;
     let readback;
     try {
         const format = 'rgba8unorm';
@@ -113,7 +114,7 @@ async function run() {
                 alphaMode: 'opaque' });
             readback = device.createBuffer({ size: bytesPerRow * height, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
         });
-        const stage = await NetworkStage.create(device, capacity, packetDecodeComputeSrc);
+        stage = await NetworkStage.create(device, capacity, packetDecodeComputeSrc);
         assert(!stage.renderable, 'Stage unexpectedly renderable before first packet');
         await checkedGpuWork(device, async () => {
             renderer = new BoidRenderer(device, context, canvas, stage.camera, format);
@@ -161,6 +162,7 @@ async function run() {
         result.dataset.status = 'passed';
     } finally {
         renderer?.destroy();
+        stage?.dispose();
         readback?.destroy();
         context.unconfigure();
         device.destroy();

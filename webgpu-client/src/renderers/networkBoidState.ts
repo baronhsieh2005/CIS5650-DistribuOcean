@@ -1,4 +1,4 @@
-import { NetworkPacket, PACKED_NEW_BOID_BYTES, PACKED_UPDATE_BOID_BYTES, } from '../network/cudaPacket';
+import { NetworkPacket, NEW_BOID_SLOT_MASK, PACKED_NEW_BOID_BYTES, PACKED_UPDATE_BOID_BYTES, } from '../network/cudaPacket';
 import { makeBuffer } from '../utils/gpu';
 
 const BOID_STATE_BYTES = 32;
@@ -9,6 +9,12 @@ export interface NetworkPacketComputePipelines {
   copyNextToPrevious: GPUComputePipeline;
   applyUpdates: GPUComputePipeline;
   applyNewBoids: GPUComputePipeline;
+}
+
+export interface NetworkBoidBuffers {
+  readonly previousState: GPUBuffer;
+  readonly nextState: GPUBuffer;
+  readonly newBoidMap: GPUBuffer;
 }
 
 export class NetworkBoidState {
@@ -28,6 +34,8 @@ export class NetworkBoidState {
   private pipelines: NetworkPacketComputePipelines | undefined;
   private lastSequence = -1;
   private failed = false;
+  private destroyed = false;
+  private readonly buffers: GPUBuffer[] = [];
 
   constructor(device: GPUDevice, slotCapacity = 30_000, workgroupSize = DEFAULT_WORKGROUP_SIZE) {
     if (!Number.isInteger(slotCapacity) || slotCapacity <= 0 || slotCapacity > 0x7fff) {
@@ -40,40 +48,51 @@ export class NetworkBoidState {
     this.slotCapacity = slotCapacity;
     this.workgroupSize = workgroupSize;
 
-    const stateUsage = GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX |
-      GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
-    const packetUsage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
-    this.previousStateBuffer = makeBuffer(device, 'network previous state', slotCapacity * BOID_STATE_BYTES, stateUsage);
-    this.nextStateBuffer = makeBuffer(device, 'network next state', slotCapacity * BOID_STATE_BYTES, stateUsage);
-    this.updatePacketBuffer = makeBuffer(device, 'network packed updates', align4(slotCapacity * PACKED_UPDATE_BOID_BYTES), packetUsage);
-    this.newPacketBuffer = makeBuffer(device, 'network packed new boids', align4(slotCapacity * PACKED_NEW_BOID_BYTES), packetUsage);
-    this.newBoidMapBuffer = makeBuffer(device, 'network new boid slot map', slotCapacity * Uint32Array.BYTES_PER_ELEMENT, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
-    this.packetUniformBuffer = makeBuffer(device, 'network packet uniforms', PACKET_UNIFORM_BYTES, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+    const allocate = (label: string, size: number, usage: GPUBufferUsageFlags): GPUBuffer => {
+      const buffer = makeBuffer(device, label, size, usage);
+      this.buffers.push(buffer);
+      return buffer;
+    };
+    try {
+      const stateUsage = GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX |
+        GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
+      const packetUsage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
+      this.previousStateBuffer = allocate('network previous state', slotCapacity * BOID_STATE_BYTES, stateUsage);
+      this.nextStateBuffer = allocate('network next state', slotCapacity * BOID_STATE_BYTES, stateUsage);
+      this.updatePacketBuffer = allocate('network packed updates', align4(slotCapacity * PACKED_UPDATE_BOID_BYTES), packetUsage);
+      this.newPacketBuffer = allocate('network packed new boids', align4(slotCapacity * PACKED_NEW_BOID_BYTES), packetUsage);
+      this.newBoidMapBuffer = allocate('network new boid slot map', slotCapacity * Uint32Array.BYTES_PER_ELEMENT,
+        GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC);
+      this.packetUniformBuffer = allocate('network packet uniforms', PACKET_UNIFORM_BYTES, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
 
-    this.bindGroupLayout = device.createBindGroupLayout({
-      label: 'network packet decode layout',
-      entries: [
-        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
-        { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
-        { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
-        { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
-        { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
-        { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
-      ],
-    });
-    this.pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [this.bindGroupLayout] });
-    this.bindGroup = device.createBindGroup({
-      label: 'network packet decode bind group',
-      layout: this.bindGroupLayout,
-      entries: [
-        { binding: 0, resource: { buffer: this.previousStateBuffer } },
-        { binding: 1, resource: { buffer: this.nextStateBuffer } },
-        { binding: 2, resource: { buffer: this.updatePacketBuffer } },
-        { binding: 3, resource: { buffer: this.newPacketBuffer } },
-        { binding: 4, resource: { buffer: this.newBoidMapBuffer } },
-        { binding: 5, resource: { buffer: this.packetUniformBuffer } },
-      ],
-    });
+      this.bindGroupLayout = device.createBindGroupLayout({
+        label: 'network packet decode layout',
+        entries: [
+          { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+          { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+          { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+          { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+          { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+          { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
+        ],
+      });
+      this.pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [this.bindGroupLayout] });
+      this.bindGroup = device.createBindGroup({
+        label: 'network packet decode bind group',
+        layout: this.bindGroupLayout,
+        entries: [
+          { binding: 0, resource: { buffer: this.previousStateBuffer } },
+          { binding: 1, resource: { buffer: this.nextStateBuffer } },
+          { binding: 2, resource: { buffer: this.updatePacketBuffer } },
+          { binding: 3, resource: { buffer: this.newPacketBuffer } },
+          { binding: 4, resource: { buffer: this.newBoidMapBuffer } },
+          { binding: 5, resource: { buffer: this.packetUniformBuffer } },
+        ],
+      });
+    } catch (error) {
+      this.destroy();
+      throw error;
+    }
   }
 
   setComputePipelines(pipelines: NetworkPacketComputePipelines): void {
@@ -84,7 +103,15 @@ export class NetworkBoidState {
   get nextState(): GPUBuffer { return this.nextStateBuffer; }
   get newBoidMap(): GPUBuffer { return this.newBoidMapBuffer; }
 
-  compute(packet: NetworkPacket): void {
+  destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    for (const buffer of this.buffers) buffer.destroy();
+  }
+
+  compute(packet: NetworkPacket, beforeCompute?: () => void,
+    afterCompute?: (encoder: GPUCommandEncoder, drawBound: number) => void): number {
+    if (this.destroyed) throw new Error('Network boid state has been destroyed');
     if (!this.pipelines) {
       throw new Error('Network packet compute pipelines have not been configured');
     }
@@ -106,6 +133,18 @@ export class NetworkBoidState {
         packet.newBoids.header.byteLength !== packet.newBoids.bytes.byteLength) {
       throw new RangeError('Invalid network packet record counts');
     }
+
+    const newRecords = new DataView(packet.newBoids.bytes.buffer,
+      packet.newBoids.bytes.byteOffset, packet.newBoids.bytes.byteLength);
+    for (let record = 0; record < newCount; ++record) {
+      const slot = newRecords.getUint16(record * PACKED_NEW_BOID_BYTES, true) & NEW_BOID_SLOT_MASK;
+      if (slot >= updateCount) {
+        throw new RangeError('New boid destination lies outside the update slot prefix');
+      }
+    }
+
+    // Validate direct decoder callers before camera updates or any GPU writes.
+    beforeCompute?.();
 
     writePaddedBytes(this.device, this.updatePacketBuffer, packet.update.bytes);
     writePaddedBytes(this.device, this.newPacketBuffer, packet.newBoids.bytes);
@@ -131,9 +170,11 @@ export class NetworkBoidState {
     newBoidPass.dispatchWorkgroups(Math.ceil(newCount / this.workgroupSize));
     newBoidPass.end();
 
+    afterCompute?.(encoder, updateCount);
     this.device.queue.submit([encoder.finish()]);
     this.lastSequence = sequence;
     this.failed = false;
+    return updateCount;
   }
 }
 
