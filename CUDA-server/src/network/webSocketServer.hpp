@@ -24,7 +24,7 @@ namespace Boids {
         void start();
         void stop();
         bool send(ClientId clientId, std::vector<std::byte> message);
-        void disconnect(ClientId clientId);
+        void disconnect(ClientId clientId, const char *reason = "server disconnect");
         uint16_t port() const;
 
     private:

@@ -2,7 +2,7 @@ import { mat4 } from 'wgpu-matrix';
 import { XR_SIMULATION_UNITS_PER_METER } from '../config';
 import type { TrackingView } from '../webxr/startup';
 import { Renderer } from '../renderer';
-import type { NetworkStage } from '../stage/networkStage';
+import type { NetworkDrawState, NetworkStage } from '../stage/networkStage';
 import { BoidRenderer } from './boidRenderer';
 
 export class NetworkRenderer extends Renderer {
@@ -19,11 +19,16 @@ export class NetworkRenderer extends Renderer {
         private readonly onFailure: (error: unknown) => void,
         private readonly onFrameEvent?: (event: 'submit' | 'complete', time: number) => void) {
         super();
-        this.boidRenderer = new BoidRenderer(device, context, canvas, stage.camera, format);
+        this.boidRenderer = new BoidRenderer(device, context, canvas, stage.camera, format, stage.interpolation);
     }
 
-    drawXR(pass: GPURenderPassEncoder, view: TrackingView, index: number): void {
-        if (this.disposed || !this.stage.renderable) return;
+    prepareFrame(time: number): NetworkDrawState {
+        if (!this.disposed && this.stage.renderable) this.stage.interpolation.update(time);
+        return this.disposed ? { ...this.stage.drawState, status: 'disposed' } : this.stage.drawState;
+    }
+
+    drawXR(pass: GPURenderPassEncoder, view: TrackingView, index: number): boolean {
+        if (this.disposed || !this.stage.renderable || this.stage.drawCount === 0) return false;
         let camera = this.xrCameras[index];
         if (!camera) {
             const buffer = this.device.createBuffer({ label: 'XR camera uniforms', size: 96,
@@ -40,7 +45,8 @@ export class NetworkRenderer extends Renderer {
         uniforms.set(view.transform.matrix.subarray(0, 3), 16);
         uniforms.set(view.transform.matrix.subarray(4, 7), 20);
         this.device.queue.writeBuffer(camera.buffer, 0, uniforms);
-        this.boidRenderer.drawBoids(pass, this.stage.boids.nextState, this.stage.slotCapacity, camera.bindGroup);
+        this.boidRenderer.drawBoids(pass, this.stage.boids.nextState, this.stage.drawCount, camera.bindGroup);
+        return true;
     }
 
     dispose(): void {
@@ -48,6 +54,7 @@ export class NetworkRenderer extends Renderer {
         this.disposed = true;
         this.stop();
         this.boidRenderer.destroy();
+        this.stage.interpolation.destroy();
         for (const camera of this.xrCameras) camera?.buffer.destroy();
         this.xrCameras.length = 0;
     }
@@ -56,9 +63,10 @@ export class NetworkRenderer extends Renderer {
         if (this.disposed) return;
         try {
             if (this.stage.renderable && !this.framePending && this.resizeCanvas()) {
+                this.prepareFrame(performance.now());
                 const viewport = this.stage.camera.viewport(this.canvas.width, this.canvas.height);
                 const encoder = this.device.createCommandEncoder({ label: 'network boid frame' });
-                this.boidRenderer.draw(encoder, this.stage.boids.nextState, this.stage.slotCapacity, viewport);
+                this.boidRenderer.draw(encoder, this.stage.boids.nextState, this.stage.drawCount, viewport);
                 this.device.queue.submit([encoder.finish()]);
                 this.framePending = true;
                 this.onFrameEvent?.('submit', performance.now());

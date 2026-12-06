@@ -58,6 +58,7 @@ namespace {
 */
 int main(int argc, char* argv[]) {
   projectName = "5650 CUDA Intro: Boids";
+  uint32_t packetCameraCount = NUM_VIRTUAL_CAMERAS;
 
 #if DISTRIBUOCEAN_ENABLE_NETWORK
   if (argc != 1) {
@@ -71,7 +72,8 @@ int main(int argc, char* argv[]) {
       return 1;
     }
     try {
-      Boids::startNetworkHost(NUM_VIRTUAL_CAMERAS, expectedClients, static_cast<uint16_t>(port));
+      packetCameraCount = expectedClients;
+      Boids::startNetworkHost(packetCameraCount, expectedClients, static_cast<uint16_t>(port));
       std::cout << "Listening on 127.0.0.1:" << Boids::networkHostPort()
         << " for " << expectedClients << " ready clients" << std::endl;
     } catch (const std::exception &error) {
@@ -86,7 +88,7 @@ int main(int argc, char* argv[]) {
   }
 #endif
   std::signal(SIGINT, requestStop);
-  if (!init(argc, argv)) {
+  if (!init(argc, argv, packetCameraCount)) {
 #if DISTRIBUOCEAN_ENABLE_NETWORK
     Boids::stopNetworkHost();
 #endif
@@ -160,7 +162,7 @@ void initializeVirtualCameras() {
 /**
 * Initialization of CUDA and GLFW.
 */
-bool init(int argc, char **argv) {
+bool init(int argc, char **argv, uint32_t packetCameraCount) {
   // Set window title to "Student Name: [SM 2.0] GPU Name"
   cudaDeviceProp deviceProp;
   int gpuDevice = 0;
@@ -234,9 +236,10 @@ bool init(int argc, char **argv) {
 #endif
   updateAllCameras();
 
-  networkCameras.resize(cameras.size());
-  networkCameraChanged = std::make_unique<bool[]>(cameras.size());
-  for (std::size_t cameraIndex = 0; cameraIndex < cameras.size(); ++cameraIndex) {
+  // Keep the full inspection-camera array and allocate only the fixed packet prefix.
+  networkCameras.resize(packetCameraCount);
+  networkCameraChanged = std::make_unique<bool[]>(packetCameraCount);
+  for (std::size_t cameraIndex = 0; cameraIndex < networkCameras.size(); ++cameraIndex) {
     networkCameras[cameraIndex] = {
       cameras[cameraIndex].getPosition(),
       cameras[cameraIndex].getProjMat(),
@@ -671,6 +674,10 @@ void initShaders(GLuint * program) {
   }
 
   void updateNetworkCamera(std::size_t cameraIndex) {
+    // Local inspection can select cameras outside the live packet prefix.
+    if (cameraIndex >= networkCameras.size()) {
+      return;
+    }
     networkCameras[cameraIndex] = {
       cameras[cameraIndex].getPosition(),
       cameras[cameraIndex].getProjMat(),

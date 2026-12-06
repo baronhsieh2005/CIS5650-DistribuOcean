@@ -1,4 +1,4 @@
-import { boidRenderSrc } from '../shaders/shaders';
+import { boidRenderSrc, networkBoidRenderSrc } from '../shaders/shaders';
 import type { CameraViewport } from '../stage/networkCameraMath';
 
 interface CameraBindings {
@@ -18,12 +18,13 @@ export class BoidRenderer {
     private readonly canvas: HTMLCanvasElement,
     private readonly camera: CameraBindings,
     format: GPUTextureFormat,
+    private readonly network?: CameraBindings,
   ) {
-    const module=device.createShaderModule({label:'instanced boids renderer',code:boidRenderSrc});
+    const module=device.createShaderModule({label:'instanced boids renderer',code:network ? networkBoidRenderSrc : boidRenderSrc});
     this.pipeline=device.createRenderPipeline({
       label:'boids perspective instanced triangles',
-      layout:device.createPipelineLayout({bindGroupLayouts:[camera.layout]}),
-      vertex:{module,entryPoint:'vertex',buffers:[{
+      layout:device.createPipelineLayout({bindGroupLayouts:network ? [camera.layout, network.layout] : [camera.layout]}),
+      vertex:{module,entryPoint:network ? 'networkVertex' : 'vertex',buffers:[{
         arrayStride:32,stepMode:'instance',attributes:[
           {shaderLocation:0,offset:0,format:'float32x4'},
           {shaderLocation:1,offset:16,format:'float32x4'},
@@ -74,6 +75,7 @@ export class BoidRenderer {
   drawBoids(pass: GPURenderPassEncoder, vertexBuffer: GPUBuffer, count: number, cameraBindGroup = this.camera.bindGroup): void {
       pass.setPipeline(this.pipeline);
       pass.setBindGroup(0, cameraBindGroup);
+      if (this.network) pass.setBindGroup(1, this.network.bindGroup);
       pass.setVertexBuffer(0, vertexBuffer);
       pass.draw(3, count);
   }

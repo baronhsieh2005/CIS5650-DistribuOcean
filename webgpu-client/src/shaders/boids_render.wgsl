@@ -14,8 +14,7 @@ struct VertexOutput {
 
 @group(0) @binding(0) var<uniform> camera: Camera;
 
-@vertex
-fn vertex(@builtin(vertex_index) vertexIndex: u32, boid: BoidVertex) -> VertexOutput {
+fn makeBoidVertex(vertexIndex: u32, boid: BoidVertex) -> VertexOutput {
     if (boid.position.w == 0.0) {
         return VertexOutput(vec4<f32>(2.0, 2.0, 2.0, 1.0), vec3<f32>(0.0));
     }
@@ -35,6 +34,11 @@ fn vertex(@builtin(vertex_index) vertexIndex: u32, boid: BoidVertex) -> VertexOu
     let clip = camera.viewProjection * vec4<f32>(worldPosition, 1.0);
     let color = clamp(abs(velocity) * 0.6 + vec3<f32>(0.28, 0.48, 0.67), vec3<f32>(0.1), vec3<f32>(1.0));
     return VertexOutput(clip, color);
+}
+
+@vertex
+fn vertex(@builtin(vertex_index) vertexIndex: u32, boid: BoidVertex) -> VertexOutput {
+    return makeBoidVertex(vertexIndex, boid);
 }
 
 @fragment

@@ -41,10 +41,10 @@ export async function createNetworkDecoder(device: GPUDevice, slotCapacity: numb
 }
 
 export async function decodeNetworkPacket(device: GPUDevice, state: NetworkBoidState,
-    packet: NetworkPacket, beforeCompute?: () => void): Promise<void> {
-    await checkedGpuWork(device, async () => {
-        beforeCompute?.();
-        state.compute(packet);
+    packet: NetworkPacket, beforeCompute?: () => void): Promise<number> {
+    return checkedGpuWork(device, async () => {
+        const drawBound = state.compute(packet, beforeCompute);
         await device.queue.onSubmittedWorkDone();
+        return drawBound;
     });
 }

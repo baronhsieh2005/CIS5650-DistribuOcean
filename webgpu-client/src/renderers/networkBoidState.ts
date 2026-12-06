@@ -1,4 +1,4 @@
-import { NetworkPacket, PACKED_NEW_BOID_BYTES, PACKED_UPDATE_BOID_BYTES, } from '../network/cudaPacket';
+import { NetworkPacket, NEW_BOID_SLOT_MASK, PACKED_NEW_BOID_BYTES, PACKED_UPDATE_BOID_BYTES, } from '../network/cudaPacket';
 import { makeBuffer } from '../utils/gpu';
 
 const BOID_STATE_BYTES = 32;
@@ -84,7 +84,7 @@ export class NetworkBoidState {
   get nextState(): GPUBuffer { return this.nextStateBuffer; }
   get newBoidMap(): GPUBuffer { return this.newBoidMapBuffer; }
 
-  compute(packet: NetworkPacket): void {
+  compute(packet: NetworkPacket, beforeCompute?: () => void): number {
     if (!this.pipelines) {
       throw new Error('Network packet compute pipelines have not been configured');
     }
@@ -106,6 +106,18 @@ export class NetworkBoidState {
         packet.newBoids.header.byteLength !== packet.newBoids.bytes.byteLength) {
       throw new RangeError('Invalid network packet record counts');
     }
+
+    const newRecords = new DataView(packet.newBoids.bytes.buffer,
+      packet.newBoids.bytes.byteOffset, packet.newBoids.bytes.byteLength);
+    for (let record = 0; record < newCount; ++record) {
+      const slot = newRecords.getUint16(record * PACKED_NEW_BOID_BYTES, true) & NEW_BOID_SLOT_MASK;
+      if (slot >= updateCount) {
+        throw new RangeError('New boid destination lies outside the update slot prefix');
+      }
+    }
+
+    // Validate direct decoder callers before camera updates or any GPU writes.
+    beforeCompute?.();
 
     writePaddedBytes(this.device, this.updatePacketBuffer, packet.update.bytes);
     writePaddedBytes(this.device, this.newPacketBuffer, packet.newBoids.bytes);
@@ -134,6 +146,7 @@ export class NetworkBoidState {
     this.device.queue.submit([encoder.finish()]);
     this.lastSequence = sequence;
     this.failed = false;
+    return updateCount;
   }
 }
 

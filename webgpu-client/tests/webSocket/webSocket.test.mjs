@@ -128,6 +128,17 @@ test('one client receives complete ordered N1 packets through the existing parse
     assert.equal(await verifyPackets(client), 1);
     await closeClient(client);
     await waitFor(() => server.output().includes('Disconnected 1'), 'disconnect callback');
+    const closed = await waitFor(() => server.errors().split(/\r?\n/).slice(0, -1).find(line =>
+        line.includes('component=websocket event=close client=1 ')), 'transport close diagnostic');
+    assert.ok(closed.includes('reason="peer WebSocket close frame"'));
+    assert.ok(closed.includes('peerCloseCode=1000'));
+    assert.ok(closed.includes('errorCategory='));
+    assert.ok(closed.includes('errorValue='));
+    assert.ok(closed.includes('errorMessage='));
+    const writes = Number(closed.match(/writtenMessages=(\d+)/)?.[1]);
+    assert.ok(writes >= 2 && writes <= 3, 'the final write callback may race the peer close');
+    assert.equal(server.errors().split(/\r?\n/).filter(line =>
+        line.includes('component=websocket event=close client=1 ')).length, 1);
 });
 
 test('twenty concurrent clients receive independent ordered messages', { timeout: 30000 }, async t => {
@@ -146,6 +157,9 @@ test('queue overflow closes only the affected session without accepting another 
     const overloaded = connect(server.port);
     await waitFor(() => overloaded.closed, 'overloaded client close');
     await waitFor(() => server.output().includes('Overflow isolated 2'), 'queue limit verification');
+    await waitFor(() => server.errors().includes('reason="outgoing message queue limit reached"'), 'outgoing queue diagnostic');
+    assert.equal(server.errors().split(/\r?\n/).filter(line =>
+        line.includes('component=websocket event=close client=2 ')).length, 1);
     assert.notEqual(overloaded.closeCode, 1000);
     assert.equal(first.socket.readyState, WebSocket.OPEN);
     const third = connect(server.port);
@@ -183,4 +197,26 @@ test('server shutdown closes connected clients and incomplete handshakes', { tim
     assert.equal((server.output().match(/^Connected \d+$/gm) ?? []).length, 1);
     assert.equal((server.output().match(/^Disconnected \d+$/gm) ?? []).length, 1);
     assert.ok(server.output().includes('Server stopped'));
+});
+
+test('S1 reports handshake errors and preserves subsequent connections', { timeout: 30000 }, async t => {
+    const server = await startServer(t);
+    const malformed = createConnection({ host: '127.0.0.1', port: server.port });
+    let closed = false;
+    malformed.on('connect', () => malformed.write('GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n'));
+    malformed.on('data', () => {});
+    malformed.on('close', () => { closed = true; });
+    malformed.on('error', () => {});
+    t.after(() => malformed.destroy());
+    await waitFor(() => closed, 'rejected handshake');
+    const failed = await waitFor(() => server.errors().split(/\r?\n/).slice(0, -1).find(line =>
+        line.includes('reason="WebSocket handshake failed"')), 'handshake diagnostic');
+    assert.ok(failed.includes('connected=0'));
+    assert.ok(failed.includes('errorCategory='));
+    assert.ok(failed.includes('errorValue='));
+    assert.ok(failed.includes('errorMessage='));
+    assert.ok(!server.output().includes('Disconnected 1'));
+    const healthy = connect(server.port);
+    assert.equal(await verifyPackets(healthy), 2);
+    await closeClient(healthy);
 });

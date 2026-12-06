@@ -88,7 +88,7 @@ async function render(device, context, renderer, stage, readback) {
     return checkedGpuWork(device, async () => {
         const texture = context.getCurrentTexture();
         const encoder = device.createCommandEncoder({ label: 'network boid render probe' });
-        renderer.draw(encoder, stage.boids.nextState, stage.slotCapacity, stage.camera.viewport(width, height));
+        renderer.draw(encoder, stage.boids.nextState, stage.drawCount, stage.camera.viewport(width, height));
         encoder.copyTextureToBuffer({ texture }, { buffer: readback, bytesPerRow }, [width, height]);
         device.queue.submit([encoder.finish()]);
         await readback.mapAsync(GPUMapMode.READ);
