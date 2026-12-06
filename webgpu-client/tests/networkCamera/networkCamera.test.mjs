@@ -145,8 +145,8 @@ test('camera upload runs inside existing decoder error scopes before compute and
         popErrorScope() { events.push('pop'); return Promise.resolve(null); },
         queue: { async onSubmittedWorkDone() { events.push('complete'); } },
     };
-    const state = { compute() { events.push('compute'); } };
-    await decodeNetworkPacket(device, state, {}, () => { events.push('camera'); });
+    const state = { compute(_packet, beforeCompute) { beforeCompute?.(); events.push('compute'); return 7; } };
+    assert.equal(await decodeNetworkPacket(device, state, {}, () => { events.push('camera'); }), 7);
     assert.deepEqual(events, ['internal', 'out-of-memory', 'validation', 'camera', 'compute', 'complete', 'pop', 'pop', 'pop']);
     events.length = 0;
     await assert.rejects(decodeNetworkPacket(device, state, {}, () => { throw new Error('invalid camera'); }), /invalid camera/);

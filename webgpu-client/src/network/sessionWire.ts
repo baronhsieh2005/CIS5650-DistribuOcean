@@ -6,6 +6,14 @@ const ASSIGNMENT = 1;
 const READY = 2;
 const START = 3;
 const ACK = 4;
+const CAMERA_POSE = 5;
+
+export interface CameraPose {
+    readonly transform: {
+        readonly position: { readonly x: number; readonly y: number; readonly z: number };
+        readonly orientation: { readonly x: number; readonly y: number; readonly z: number; readonly w: number };
+    };
+}
 
 export interface SessionAssignment {
     type: 'assignment';
@@ -53,5 +61,19 @@ export function createPacketAcknowledgment(sequence: number): Uint8Array {
     const message = new Uint8Array(8);
     message.set([...CONTROL_PREFIX, ACK]);
     new DataView(message.buffer).setUint32(4, sequence, true);
+    return message;
+}
+
+export function createCurrentPositionPacket(pose: CameraPose): Uint8Array {
+    const { position, orientation } = pose.transform;
+    const values = [position.x, position.y, position.z,
+        orientation.x, orientation.y, orientation.z, orientation.w];
+    if (!values.every(value => Number.isFinite(value) && Number.isFinite(Math.fround(value)))) {
+        throw new RangeError('Camera pose components must be finite float32 values');
+    }
+    const message = new Uint8Array(32);
+    message.set([...CONTROL_PREFIX, CAMERA_POSE]);
+    const view = new DataView(message.buffer);
+    values.forEach((value, index) => view.setFloat32(4 + index * 4, value, true));
     return message;
 }

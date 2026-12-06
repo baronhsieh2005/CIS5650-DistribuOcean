@@ -119,3 +119,110 @@ test('benchmark flags overlapping hidden intervals and early termination, not wa
     const c = new NetworkBenchmark(100, 1000); c.start(0, false); c.visibility(true, 50);
     assert.equal(c.report(150).hiddenDuringRun, true);
 });
+
+test('XR benchmark separates callbacks, tracked views, clear submissions and boid frames', () => {
+    const b = new NetworkBenchmark(100, 1000);
+    const twoViews = { tracked: true, viewCount: 2, drawnViews: 2, submitted: true,
+        viewports: [{ width: 1000, height: 900 }, { width: 1000, height: 900 }] };
+    const untracked = { tracked: false, viewCount: 0, drawnViews: 0, submitted: false, viewports: [] };
+    b.start(0, false);
+    b.xrFrame(99, twoViews);
+    b.xrFrame(100, untracked);
+    b.xrFrame(120, { ...twoViews, drawnViews: 0 });
+    b.frame('submit', 120);
+    b.xrFrame(140, twoViews);
+    b.frame('submit', 140);
+    b.frame('complete', 145);
+    const oneView = { tracked: true, viewCount: 1, drawnViews: 1, submitted: true,
+        viewports: [{ width: 800, height: 1200 }] };
+    b.xrFrame(160, oneView);
+    b.frame('submit', 160);
+    b.frame('complete', 165);
+    b.xrFrame(180, untracked);
+    b.xrFrame(1100, twoViews);
+    oneView.viewports[0].width = 1;
+    const r = b.report(1200);
+    assert.equal(r.submittedFrames, 3);
+    assert.equal(r.completedFrames, 2);
+    assert.equal(r.webxr.callbacks, 5);
+    assert.equal(r.webxr.untrackedCallbacks, 2);
+    assert.equal(r.webxr.boidFrames, 2);
+    assert.equal(r.webxr.boidFramesPerSecond, 2);
+    assert.equal(r.webxr.drawnViews, 3);
+    assert.equal(r.webxr.lastViewCount, 1);
+    assert.deepEqual(r.webxr.lastViewports, [{ width: 800, height: 1200 }]);
+    assert.equal(r.webxr.minTrackedViewCount, 1);
+    assert.equal(r.webxr.maxTrackedViewCount, 2);
+    r.webxr.lastViewports[0].height = 1;
+    assert.equal(b.report(1200).webxr.lastViewports[0].height, 1200);
+});
+
+test('XR visibility is independent of document visibility and clips to the sample window', () => {
+    const b = new NetworkBenchmark(100, 1000);
+    b.xrVisibility('hidden', 0);
+    b.start(10, false);
+    b.xrVisibility('visible', 50);
+    assert.equal(b.report(150).webxr.visibilityInterruptedDuringRun, false);
+    b.visibility(true, 120);
+    assert.equal(b.report(180).hiddenDuringRun, true);
+    assert.equal(b.report(180).webxr.visibilityInterruptedDuringRun, false);
+    b.xrVisibility('visible-blurred', 200);
+    b.xrVisibility('hidden', 230);
+    assert.equal(b.report(250).webxr.visibilityInterruptedDuringRun, true);
+    b.xrVisibility('visible', 300);
+    b.stop(400);
+    b.xrVisibility('hidden', 500);
+    const r = b.report(5000);
+    assert.equal(r.webxr.visibilityState, 'visible');
+    assert.equal(r.webxr.visibilityInterruptedDuringRun, true);
+    assert.equal(r.elapsedMs, 290);
+    assert.equal(r.complete, false);
+
+    const c = new NetworkBenchmark(100, 1000);
+    c.xrVisibility('visible-blurred', 0);
+    c.start(0, false);
+    assert.equal(c.report(150).hiddenDuringRun, false);
+    assert.equal(c.report(150).webxr.visibilityInterruptedDuringRun, true);
+    c.stop(150);
+    c.xrVisibility('visible', 200);
+    assert.equal(c.report(5000).webxr.visibilityState, 'visible-blurred');
+});
+
+test('XR sample freezes at stop and does not turn callbacks into submission or completion events', () => {
+    const b = new NetworkBenchmark(100, 1000);
+    const frame = { tracked: true, viewCount: 1, drawnViews: 1, submitted: true,
+        viewports: [{ width: 800, height: 1200 }] };
+    b.xrFrame(0, frame);
+    assert.equal(b.report(50).webxr.callbacks, 0);
+    assert.equal(b.report(50).webxr.minTrackedViewCount, null);
+    assert.equal(b.report(50).webxr.visibilityState, null);
+    b.start(0, false);
+    b.xrFrame(100, frame);
+    b.frame('submit', 100);
+    b.stop(150);
+    b.xrFrame(150, frame);
+    b.frame('complete', 150);
+    const r = b.report(5000);
+    assert.equal(r.elapsedMs, 50);
+    assert.equal(r.complete, false);
+    assert.equal(r.webxr.callbacks, 1);
+    assert.equal(r.webxr.boidFrames, 1);
+    assert.equal(r.webxr.boidFramesPerSecond, 20);
+    assert.equal(r.submittedFrames, 1);
+    assert.equal(r.completedFrames, 0);
+});
+
+test('XR statistics reject impossible counts and nonfinite viewport data without recording a sample', () => {
+    const b = new NetworkBenchmark(0, 1000);
+    b.start(0, false);
+    const frame = { tracked: true, viewCount: 1, drawnViews: 1, submitted: true,
+        viewports: [{ width: 800, height: 1200 }] };
+    assert.throws(() => b.xrFrame(100, { ...frame, drawnViews: 2 }), /Invalid XR frame statistics/);
+    assert.throws(() => b.xrFrame(100, { ...frame, viewCount: 1.5 }), /Invalid XR frame statistics/);
+    assert.throws(() => b.xrFrame(100, { ...frame, viewports: [{ width: Infinity, height: 1 }] }), /Invalid XR frame statistics/);
+    assert.throws(() => b.xrFrame(100, { ...frame, tracked: false }), /Invalid XR frame statistics/);
+    assert.throws(() => b.xrVisibility('other', 100), /Invalid XR visibility observation/);
+    assert.throws(() => b.xrVisibility('visible', NaN), /Invalid XR visibility observation/);
+    assert.equal(b.report(200).webxr.callbacks, 0);
+    assert.equal(b.report(200).webxr.boidFrames, 0);
+});

@@ -3,9 +3,12 @@
 #include <boost/asio/buffer.hpp>
 #include <boost/beast/core.hpp>
 #include <boost/beast/websocket.hpp>
+#include <chrono>
 #include <deque>
+#include <iomanip>
 #include <iostream>
 #include <stdexcept>
+#include <syncstream>
 #include <utility>
 
 namespace asio = boost::asio;
@@ -24,12 +27,17 @@ public:
         socket.read_message_max(maxMessageBytes);
         socket.binary(true);
         socket.async_accept([self = shared_from_this()](beast::error_code error) {
-            if (error || self->closed) {
-                self->close();
+            if (self->closed) return;
+            if (error) {
+                self->close("WebSocket handshake failed", error);
                 return;
             }
 
             self->connected = true;
+            try {
+                std::osyncstream(std::cerr) << "[network-s1] component=websocket event=open client="
+                    << self->clientId << '\n';
+            } catch (...) {}
             self->readNext();
             if (auto owner = self->server.lock(); owner && owner->onConnected) {
                 owner->onConnected(self->clientId);
@@ -41,9 +49,10 @@ public:
         if (!connected || closed) {
             return false;
         }
+        lastSendBytes = message.size();
         if (message.size() > maxMessageBytes || outgoingMessages.size() >= maxQueuedMessages) {
-            std::cerr << "Client " << clientId << " exceeded outgoing message limits\n";
-            close();
+            close(message.size() > maxMessageBytes ? "outgoing message exceeds byte limit" :
+                "outgoing message queue limit reached");
             return false;
         }
 
@@ -54,11 +63,33 @@ public:
         return true;
     }
 
-    void close() {
+    void close(const char *reason, beast::error_code cause = {}) {
         if (closed) {
             return;
         }
         closed = true;
+        const double elapsed = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - createdAt).count();
+        try {
+            std::osyncstream log(std::cerr);
+            log << "[network-s1] component=websocket event=close client=" << clientId
+                << " reason=" << std::quoted(reason) << " connectionMs=" << elapsed
+                << " connected=" << connected << " queuedMessages=" << outgoingMessages.size()
+                << " maxQueuedMessages=" << maxQueuedMessages << " maxMessageBytes=" << maxMessageBytes
+                << " receivedMessages=" << receivedMessages << " receivedBytes=" << receivedBytes
+                << " writtenMessages=" << writtenMessages << " writtenBytes=" << writtenBytes
+                << " lastReadBytes=" << lastReadBytes << " lastSendBytes=" << lastSendBytes;
+            if (cause) {
+                log << " errorCategory=" << std::quoted(cause.category().name())
+                    << " errorValue=" << cause.value() << " errorMessage=" << std::quoted(cause.message());
+            }
+            if (cause == websocket::error::closed) {
+                log << " peerCloseCode=" << static_cast<unsigned>(socket.reason().code);
+            }
+            log << '\n';
+        } catch (...) {
+            // Logging must not prevent the original transport cleanup.
+        }
         beast::error_code error;
         auto &transport = beast::get_lowest_layer(socket).socket();
         transport.shutdown(tcp::socket::shutdown_both, error);
@@ -71,17 +102,21 @@ public:
 
 private:
     void readNext() {
-        socket.async_read(incomingMessage, [self = shared_from_this()](beast::error_code error, std::size_t) {
-            if (error || self->closed) {
-                self->close();
+        socket.async_read(incomingMessage, [self = shared_from_this()](beast::error_code error, std::size_t bytes) {
+            if (self->closed) return;
+            if (error) {
+                self->close(error == websocket::error::closed ? "peer WebSocket close frame" :
+                    "WebSocket read failed", error);
                 return;
             }
+            ++self->receivedMessages;
+            self->receivedBytes += bytes;
+            self->lastReadBytes = bytes;
 
             auto owner = self->server.lock();
             if (!owner || !owner->onMessage || !self->socket.got_binary()) {
-                std::cerr << "Client " << self->clientId
-                    << " sent an unexpected application message\n";
-                self->close();
+                self->close(!owner ? "WebSocket owner unavailable" : !owner->onMessage ?
+                    "unexpected application message; no handler" : "unexpected application message; expected binary");
                 return;
             }
 
@@ -90,8 +125,9 @@ private:
                 static_cast<const std::byte *>(data.data()), data.size());
             const bool accepted = owner->onMessage(self->clientId, message);
             self->incomingMessage.consume(self->incomingMessage.size());
-            if (!accepted || self->closed) {
-                self->close();
+            if (self->closed) return;
+            if (!accepted) {
+                self->close("application rejected message");
                 return;
             }
             self->readNext();
@@ -100,11 +136,14 @@ private:
 
     void writeNext() {
         socket.async_write(asio::buffer(outgoingMessages.front()),
-            [self = shared_from_this()](beast::error_code error, std::size_t) {
-                if (error || self->closed) {
-                    self->close();
+            [self = shared_from_this()](beast::error_code error, std::size_t bytes) {
+                if (self->closed) return;
+                if (error) {
+                    self->close("WebSocket write failed", error);
                     return;
                 }
+                ++self->writtenMessages;
+                self->writtenBytes += bytes;
 
                 self->outgoingMessages.pop_front();
                 if (!self->outgoingMessages.empty()) {
@@ -120,6 +159,13 @@ private:
     const std::size_t maxMessageBytes;
     beast::flat_buffer incomingMessage;
     std::deque<std::vector<std::byte>> outgoingMessages;
+    const std::chrono::steady_clock::time_point createdAt = std::chrono::steady_clock::now();
+    uint64_t receivedMessages = 0;
+    uint64_t receivedBytes = 0;
+    uint64_t writtenMessages = 0;
+    uint64_t writtenBytes = 0;
+    std::size_t lastReadBytes = 0;
+    std::size_t lastSendBytes = 0;
     bool connected = false;
     bool closed = false;
 };
@@ -155,7 +201,7 @@ void Boids::WebSocketServer::stop() {
     acceptor.close(error);
     while (!sessions.empty()) {
         auto session = sessions.begin()->second;
-        session->close();
+        session->close("server stopping");
     }
 }
 
@@ -168,11 +214,11 @@ bool Boids::WebSocketServer::send(ClientId clientId, std::vector<std::byte> mess
     return session->send(std::move(message));
 }
 
-void Boids::WebSocketServer::disconnect(ClientId clientId) {
+void Boids::WebSocketServer::disconnect(ClientId clientId, const char *reason) {
     const auto it = sessions.find(clientId);
     if (it != sessions.end()) {
         auto session = it->second;
-        session->close();
+        session->close(reason);
     }
 }
 
@@ -186,7 +232,11 @@ void Boids::WebSocketServer::acceptNext() {
             return;
         }
         if (error) {
-            std::cerr << "TCP accept failed: " << error.message() << '\n';
+            try {
+                std::osyncstream(std::cerr) << "[network-s1] component=websocket event=tcp-accept-failed"
+                    << " errorCategory=" << std::quoted(error.category().name()) << " errorValue=" << error.value()
+                    << " errorMessage=" << std::quoted(error.message()) << '\n';
+            } catch (...) {}
             self->stop();
             return;
         }

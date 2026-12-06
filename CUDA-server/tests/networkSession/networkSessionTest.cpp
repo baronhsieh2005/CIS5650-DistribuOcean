@@ -3,6 +3,7 @@
 #include <array>
 #include <iostream>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 using Boids::NetworkSession;
@@ -66,6 +67,7 @@ namespace {
 
     void testFailedStart() {
         std::vector<NetworkSession::ClientId> disconnected;
+        std::vector<std::pair<NetworkSession::ClientId, std::string>> observations;
         NetworkSession *owner = nullptr;
         NetworkSession session(2, 2, 20000,
             [&](auto clientId, auto message) {
@@ -78,7 +80,8 @@ namespace {
             [&](auto clientId) {
                 disconnected.push_back(clientId);
                 owner->onDisconnected(clientId);
-            });
+            },
+            [&](auto clientId, const char *reason, std::size_t) { observations.emplace_back(clientId, reason); });
         owner = &session;
         session.onConnected(1);
         session.onConnected(2);
@@ -86,6 +89,9 @@ namespace {
         require(!session.tryStart() && !session.isStreaming() && !session.clientForCamera(0),
             "Partial start failure must never open gate");
         require(disconnected == std::vector<NetworkSession::ClientId>{1}, "Remaining participant must be disconnected");
+        require(observations.size() == 2 && observations[0].first == 2 && observations[0].second == "START send failed" &&
+            observations[1].first == 1 && observations[1].second == "START barrier failed",
+            "Synchronous departure during send must not erase the initiating diagnostic client ID");
         session.onConnected(3);
         require(disconnected.back() == 3 && !session.tryStart(), "Failed startup is terminal");
     }
@@ -107,6 +113,58 @@ namespace {
         session.onConnected(2);
         require(session.onMessage(2, ready) && session.tryStart() && session.clientForCamera(0) == 2,
             "Replacement must receive freed assignment");
+    }
+
+    void testDiagnostics() {
+        struct Observation { NetworkSession::ClientId clientId; std::string reason; std::size_t bytes; };
+        std::vector<Observation> observations;
+        std::vector<NetworkSession::ClientId> disconnected;
+        NetworkSession session(2, 1, 20000, [](auto, auto) { return true; },
+            [&](auto clientId) { disconnected.push_back(clientId); },
+            [&](auto clientId, const char *reason, std::size_t bytes) {
+                observations.push_back({clientId, reason, bytes});
+            });
+        require(std::string(session.phaseName()) == "collecting", "Diagnostic phase must begin collecting");
+        session.onConnected(1);
+        require(session.cameraForClient(1) == 0 && !session.clientForCamera(0),
+            "Diagnostic assignment lookup must not open the streaming mapping");
+        session.onConnected(2);
+        require(disconnected == std::vector<NetworkSession::ClientId>{2} &&
+            observations.back().reason == "session participant limit reached", "Full cohort reason must be observed");
+        require(!session.onMessage(1, std::span<const std::byte>()) &&
+            observations.back().reason == "READY message length mismatch" && observations.back().bytes == 0,
+            "Empty control rejection must preserve its byte count");
+        auto badVersion = ready;
+        badVersion[2] = std::byte{2};
+        require(!session.onMessage(1, badVersion) &&
+            observations.back().reason == "READY message prefix or version mismatch" && observations.back().bytes == 4,
+            "Invalid control prefix must have a distinct diagnostic");
+        require(!session.onMessage(1, start) &&
+            observations.back().reason == "unexpected client control type; expected READY", "Control type must be distinguished");
+        require(!session.onMessage(99, ready) && observations.back().clientId == 99 &&
+            observations.back().reason == "READY received from unassigned client", "Unknown client must be identified");
+        require(session.onMessage(1, ready) && session.tryStart(), "Observations must not prevent valid startup");
+        require(std::string(session.phaseName()) == "streaming" && session.cameraForClient(1) == 0,
+            "Streaming phase and diagnostic mapping must agree");
+        require(!session.onMessage(1, ready) &&
+            observations.back().reason == "session control received outside collecting phase", "Wrong phase must be diagnosed");
+        session.onConnected(3);
+        require(disconnected.back() == 3 && observations.back().reason == "session does not accept late clients",
+            "Late arrival must retain terminal-session policy");
+        session.onDisconnected(1);
+        require(!session.cameraForClient(1), "Diagnostic lookup must not retain a departed assignment");
+    }
+
+    void testDiagnosticFailureIsolation() {
+        std::vector<NetworkSession::ClientId> disconnected;
+        NetworkSession session(1, 1, 20000, [](auto, auto) { return true; },
+            [&](auto clientId) { disconnected.push_back(clientId); },
+            [](auto, const char *, std::size_t) { throw std::runtime_error("observer unavailable"); });
+        session.onConnected(1);
+        session.onConnected(2);
+        require(disconnected == std::vector<NetworkSession::ClientId>{2}, "Observer failure must not cancel rejection");
+        require(!session.onMessage(1, start), "Observer failure must not accept invalid control");
+        require(session.onMessage(1, ready) && session.tryStart(), "Observer failure must not change valid startup");
     }
 
     void testInvalidConfiguration() {
@@ -132,7 +190,9 @@ int main() {
         testFailedStart();
         testAssignmentFailure();
         testInvalidConfiguration();
-        std::cout << "4 network session state tests passed\n";
+        testDiagnostics();
+        testDiagnosticFailureIsolation();
+        std::cout << "6 network session state tests passed\n";
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';
         return 1;

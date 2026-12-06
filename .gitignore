@@ -583,6 +583,7 @@ vcpkg_installed/
 /.framework-test/
 /.render-test/
 /.r3-test/
+/.xr-test/
 
 network-benchmark*.json
 client-reference-*.json

@@ -19,8 +19,9 @@ function makeGpu() {
     const writes = [];
     const scopes = [];
     const device = {
+        lost: new Promise(() => {}),
         limits: { maxTextureDimension2D: 8192 },
-        createBuffer(descriptor) { return descriptor; },
+        createBuffer(descriptor) { return { ...descriptor, destroy() {} }; },
         createBindGroupLayout(descriptor) { return descriptor; },
         createBindGroup(descriptor) { return descriptor; },
         createPipelineLayout(descriptor) { return descriptor; },
@@ -30,6 +31,7 @@ function makeGpu() {
         async popErrorScope() { assert.ok(scopes.length); scopes.pop(); return null; },
         createCommandEncoder() {
             return { beginComputePass() { return { setPipeline() {}, setBindGroup() {}, dispatchWorkgroups() {}, end() {} }; },
+                copyBufferToBuffer() {},
                 finish() { return {}; } };
         },
         queue: {

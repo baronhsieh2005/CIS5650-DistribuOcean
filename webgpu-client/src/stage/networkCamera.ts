@@ -8,6 +8,7 @@ export class NetworkCamera {
     readonly bindGroup: GPUBindGroup;
     private readonly uniforms = new Float32Array(24);
     private projectionAspect: number | undefined;
+    private destroyed = false;
 
     constructor(private readonly device: GPUDevice) {
         this.buffer = device.createBuffer({
@@ -15,15 +16,20 @@ export class NetworkCamera {
             size: this.uniforms.byteLength,
             usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
         });
-        this.layout = device.createBindGroupLayout({
-            label: 'network camera uniform layout',
-            entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } }],
-        });
-        this.bindGroup = device.createBindGroup({
-            label: 'network camera uniforms',
-            layout: this.layout,
-            entries: [{ binding: 0, resource: { buffer: this.buffer } }],
-        });
+        try {
+            this.layout = device.createBindGroupLayout({
+                label: 'network camera uniform layout',
+                entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } }],
+            });
+            this.bindGroup = device.createBindGroup({
+                label: 'network camera uniforms',
+                layout: this.layout,
+                entries: [{ binding: 0, resource: { buffer: this.buffer } }],
+            });
+        } catch (error) {
+            this.destroy();
+            throw error;
+        }
     }
 
     get ready(): boolean { return this.projectionAspect !== undefined; }
@@ -34,6 +40,7 @@ export class NetworkCamera {
     }
 
     update(camera: PacketCameraData): void {
+        if (this.destroyed) throw new Error('Network camera has been destroyed');
         const { viewProjection, right, up, aspectRatio } = reconstructNetworkCamera(camera);
         this.uniforms.set(viewProjection, 0);
         this.uniforms.set([...right, 0], 16);
@@ -44,5 +51,11 @@ export class NetworkCamera {
 
     viewport(width: number, height: number): CameraViewport {
         return fitCameraViewport(width, height, this.aspectRatio);
+    }
+
+    destroy(): void {
+        if (this.destroyed) return;
+        this.destroyed = true;
+        this.buffer.destroy();
     }
 }

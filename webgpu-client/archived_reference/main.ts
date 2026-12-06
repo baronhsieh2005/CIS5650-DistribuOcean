@@ -283,4 +283,4 @@ function animate(now: number): void {
     }
     requestAnimationFrame(animate);
 }
-requestAnimationFrame(animate);
+// requestAnimationFrame(animate);

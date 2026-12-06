@@ -1,7 +1,19 @@
 import type { NetworkPacket } from '../network/cudaPacket';
 import { NETWORK_PACKET_HEADER_BYTES } from '../network/packetWire';
 import { checkedGpuWork } from '../renderers/networkDecoder';
-import type { NetworkStage } from '../stage/networkStage';
+import type { NetworkDrawState, NetworkStage } from '../stage/networkStage';
+import { NetworkDrawDiagnostics } from './networkDrawDiagnostics';
+
+export type XRVisibility = 'visible' | 'visible-blurred' | 'hidden';
+
+export interface XRFrameStats {
+    readonly tracked: boolean;
+    readonly viewCount: number;
+    readonly drawnViews: number;
+    readonly submitted: boolean;
+    readonly viewports: readonly { readonly width: number; readonly height: number }[];
+    readonly drawState?: NetworkDrawState;
+}
 
 export interface ClientReference {
     version: 1;
@@ -89,6 +101,18 @@ export class NetworkBenchmark {
     private readonly frameTimes: number[] = [];
     private readonly completionTimes: number[] = [];
     private bytes = 0;
+    private xrCallbacks = 0;
+    private xrUntrackedCallbacks = 0;
+    private xrBoidFrames = 0;
+    private xrDrawnViews = 0;
+    private xrLastViewCount = 0;
+    private xrLastViewports: Array<{ width: number; height: number }> = [];
+    private xrMinTrackedViewCount: number | undefined;
+    private xrMaxTrackedViewCount: number | undefined;
+    private xrVisibilityState: XRVisibility | undefined;
+    private xrNotVisibleSince: number | undefined;
+    private xrVisibilityInterrupted = false;
+    private readonly xrDraw = new NetworkDrawDiagnostics();
 
     constructor(private readonly warmupMs = 5000, private readonly durationMs = 30000) {}
 
@@ -108,6 +132,9 @@ export class NetworkBenchmark {
 
     stop(time: number): void {
         if (this.hiddenSince !== undefined) this.hidden ||= this.overlapsWindow(this.hiddenSince, time);
+        if (this.xrNotVisibleSince !== undefined) {
+            this.xrVisibilityInterrupted ||= this.overlapsWindow(this.xrNotVisibleSince, time);
+        }
         this.stopTime ??= time;
     }
 
@@ -128,6 +155,46 @@ export class NetworkBenchmark {
         (event === 'submit' ? this.frameTimes : this.completionTimes).push(time);
     }
 
+    xrFrame(time: number, stats: XRFrameStats): void {
+        if (!this.inWindow(time)) return;
+        if (!Number.isInteger(stats.viewCount) || stats.viewCount < 0 ||
+            !Number.isInteger(stats.drawnViews) || stats.drawnViews < 0 || stats.drawnViews > stats.viewCount ||
+            stats.viewports.length !== stats.viewCount || stats.viewports.some(viewport =>
+                !Number.isFinite(viewport.width) || !Number.isFinite(viewport.height) ||
+                viewport.width < 0 || viewport.height < 0) ||
+            (!stats.tracked && (stats.viewCount !== 0 || stats.drawnViews !== 0 || stats.submitted))) {
+            throw new RangeError('Invalid XR frame statistics');
+        }
+        ++this.xrCallbacks;
+        if (!stats.tracked) {
+            ++this.xrUntrackedCallbacks;
+            return;
+        }
+        this.xrLastViewCount = stats.viewCount;
+        this.xrLastViewports = stats.viewports.map(viewport => ({ ...viewport }));
+        this.xrMinTrackedViewCount = Math.min(this.xrMinTrackedViewCount ?? stats.viewCount, stats.viewCount);
+        this.xrMaxTrackedViewCount = Math.max(this.xrMaxTrackedViewCount ?? stats.viewCount, stats.viewCount);
+        if (stats.submitted) this.xrDraw.observe(stats.drawState, stats.drawnViews, stats.viewCount);
+        if (stats.submitted && stats.drawnViews > 0) {
+            ++this.xrBoidFrames;
+            this.xrDrawnViews += stats.drawnViews;
+        }
+    }
+
+    xrVisibility(state: XRVisibility, time: number): void {
+        if (this.stopTime !== undefined) return;
+        if (!Number.isFinite(time) || (state !== 'visible' && state !== 'visible-blurred' && state !== 'hidden')) {
+            throw new RangeError('Invalid XR visibility observation');
+        }
+        this.xrVisibilityState = state;
+        if (state !== 'visible') {
+            this.xrNotVisibleSince ??= time;
+        } else if (this.xrNotVisibleSince !== undefined) {
+            this.xrVisibilityInterrupted ||= this.overlapsWindow(this.xrNotVisibleSince, time);
+            this.xrNotVisibleSince = undefined;
+        }
+    }
+
     private inWindow(time: number): boolean {
         return this.startTime !== undefined && time >= this.startTime &&
             time < this.startTime + this.durationMs && (this.stopTime === undefined || time < this.stopTime);
@@ -145,7 +212,15 @@ export class NetworkBenchmark {
             decodeCompletionIntervalMs: summarizeSamples(intervals(this.packetTimes)),
             submittedFrames: this.frameTimes.length, submittedFramesPerSecond: rate(this.frameTimes.length),
             completedFrames: this.completionTimes.length, completedFramesPerSecond: rate(this.completionTimes.length),
-            renderSubmissionIntervalMs: summarizeSamples(intervals(this.frameTimes)) };
+            renderSubmissionIntervalMs: summarizeSamples(intervals(this.frameTimes)),
+            webxr: { callbacks: this.xrCallbacks, untrackedCallbacks: this.xrUntrackedCallbacks,
+                boidFrames: this.xrBoidFrames, boidFramesPerSecond: rate(this.xrBoidFrames), drawnViews: this.xrDrawnViews,
+                lastViewCount: this.xrLastViewCount, lastViewports: this.xrLastViewports.map(viewport => ({ ...viewport })),
+                draw: this.xrDraw.report(),
+                minTrackedViewCount: this.xrMinTrackedViewCount ?? null, maxTrackedViewCount: this.xrMaxTrackedViewCount ?? null,
+                visibilityState: this.xrVisibilityState ?? null,
+                visibilityInterruptedDuringRun: this.xrVisibilityInterrupted || (this.xrNotVisibleSince !== undefined &&
+                    this.overlapsWindow(this.xrNotVisibleSince, end)) } };
     }
 }
 

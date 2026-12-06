@@ -1,4 +1,4 @@
-import { boidRenderSrc } from '../shaders/shaders';
+import { boidRenderSrc, networkBoidRenderSrc } from '../shaders/shaders';
 import type { CameraViewport } from '../stage/networkCameraMath';
 
 interface CameraBindings {
@@ -18,12 +18,13 @@ export class BoidRenderer {
     private readonly canvas: HTMLCanvasElement,
     private readonly camera: CameraBindings,
     format: GPUTextureFormat,
+    private readonly network?: CameraBindings,
   ) {
-    const module=device.createShaderModule({label:'instanced boids renderer',code:boidRenderSrc});
+    const module=device.createShaderModule({label:'instanced boids renderer',code:network ? networkBoidRenderSrc : boidRenderSrc});
     this.pipeline=device.createRenderPipeline({
       label:'boids perspective instanced triangles',
-      layout:device.createPipelineLayout({bindGroupLayouts:[camera.layout]}),
-      vertex:{module,entryPoint:'vertex',buffers:[{
+      layout:device.createPipelineLayout({bindGroupLayouts:network ? [camera.layout, network.layout] : [camera.layout]}),
+      vertex:{module,entryPoint:network ? 'networkVertex' : 'vertex',buffers:[{
         arrayStride:32,stepMode:'instance',attributes:[
           {shaderLocation:0,offset:0,format:'float32x4'},
           {shaderLocation:1,offset:16,format:'float32x4'},
@@ -52,7 +53,8 @@ export class BoidRenderer {
     this.depthTexture = undefined;
   }
 
-  draw(encoder: GPUCommandEncoder, vertexBuffer: GPUBuffer, count: number, viewport?: CameraViewport): void {
+  draw(encoder: GPUCommandEncoder, vertexBuffer: GPUBuffer, count: number, viewport?: CameraViewport,
+    cameraBindGroup = this.camera.bindGroup, networkBindGroup = this.network?.bindGroup): void {
     const pass=encoder.beginRenderPass({
       label:'boids draw',
       colorAttachments:[{
@@ -66,10 +68,17 @@ export class BoidRenderer {
     if (viewport) {
       pass.setViewport(viewport.x, viewport.y, viewport.width, viewport.height, 0, 1);
     }
-    pass.setPipeline(this.pipeline);
-    pass.setBindGroup(0,this.camera.bindGroup);
-    pass.setVertexBuffer(0,vertexBuffer);
-    pass.draw(3,count);
+
+    this.drawBoids(pass, vertexBuffer, count, cameraBindGroup, networkBindGroup);
     pass.end();
+  }
+
+  drawBoids(pass: GPURenderPassEncoder, vertexBuffer: GPUBuffer, count: number,
+    cameraBindGroup = this.camera.bindGroup, networkBindGroup = this.network?.bindGroup): void {
+      pass.setPipeline(this.pipeline);
+      pass.setBindGroup(0, cameraBindGroup);
+      if (networkBindGroup) pass.setBindGroup(1, networkBindGroup);
+      pass.setVertexBuffer(0, vertexBuffer);
+      pass.draw(3, count);
   }
 }

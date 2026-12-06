@@ -48,6 +48,7 @@ uint32_t *dev_cellCameraMasks = nullptr;
 uint32_t **dev_phoneSelectedBoidIndices;
 int32_t *dev_phoneVisibleCounts;
 uint32_t networkPhoneCount = 0;
+uint32_t networkInitializationCount = 0;
 std::vector<uint32_t *> hostPhoneSelectedBoidIndices;
 
 int **dev_boidSlotInPacketByPhone;
@@ -155,6 +156,7 @@ float elapsedNetworkTiming(NetworkTimingEvent start, NetworkTimingEvent end) {
 #endif
 
 void Boids::initializeNetworkPhones(const CameraCullData *cameras, uint32_t phoneCount) {
+  ++networkInitializationCount;
   if (network_stream == nullptr) {
     cudaStreamCreate(&network_stream);
 #if DEBUG_NETWORK_PIPELINE_TIMINGS
@@ -330,8 +332,9 @@ void Boids::initializeNetworkPhones(const CameraCullData *cameras, uint32_t phon
 #else
   const size_t cellCount = getNetworkGridSnapshot().cellCount;
 #endif
+  const uint32_t cameraMaskWords = (phoneCount + 31) / 32;
   cudaMalloc((void **)&dev_cellCameraMasks,
-    cellCount * ((phoneCount + 31) / 32) * sizeof(uint32_t));
+    cellCount * cameraMaskWords * sizeof(uint32_t));
   checkCUDAErrorWithLine("cudaMalloc cell camera masks failed!");
   cudaMemcpyAsync(dev_networkCameras, cameras, phoneCount * sizeof(Boids::CameraCullData),
     cudaMemcpyHostToDevice, network_stream);
@@ -421,6 +424,18 @@ void Boids::initializeNetworkPhones(const CameraCullData *cameras, uint32_t phon
   cudaMemcpyAsync(dev_compactionSizeOut, compactionSizeOut, 2 * sizeof(uint32_t *), cudaMemcpyHostToDevice, network_stream);
   cudaStreamSynchronize(network_stream);
   checkCUDAErrorWithLine("initialize batched compaction pointer tables failed!");
+
+  const char *mode = "offline";
+#if DISTRIBUOCEAN_ENABLE_NETWORK
+  if (networkHostEnabled()) mode = "live";
+#endif
+  printf("[network-o1] event=initialized initialization=%u mode=%s virtualCameras=%u packetCameras=%u sendWorkers=%zu semaphores=%zu selectedArrays=%zu slotMaps=%zu updatePackets=%zu newPackets=%zu maskWordsPerCell=%u maskCells=%zu compactionLists=%zu compactionEntries=%zu slotCapacity=%u\n",
+    networkInitializationCount, mode, NUM_VIRTUAL_CAMERAS, networkPhoneCount,
+    phone_packet_send_threads.size(), phone_packet_ready_semaphore.size(),
+    hostPhoneSelectedBoidIndices.size(), hostBoidSlotInPacketByPhone.size(),
+    hostBoidUpdatePackets.size(), hostBoidNewPackets.size(), cameraMaskWords, cellCount,
+    compactionMap.size(), listCount * MAX_BOIDS_PER_PHONE,
+    static_cast<uint32_t>(MAX_BOIDS_PER_PHONE));
 }
 
 // Convert atomically appended survivor counts to the capped last-index convention used
@@ -821,6 +836,12 @@ void Boids::createNetworkPackets() {
 #endif
 
   cudaStreamSynchronize(network_stream);
+  if (currentEpoch == 0) {
+    printf("[network-o1] event=first-build initialization=%u sequence=%u packetCameras=%u packetWorkItems=%u packetBlocks=%u blockSize=%u lengthBlocks=%u compactionLists=%zu\n",
+      networkInitializationCount, currentEpoch, networkPhoneCount, packetWorkItems,
+      packetBlocksPerGrid.x, static_cast<uint32_t>(blockSize), networkPhoneCount,
+      2 * static_cast<size_t>(networkPhoneCount));
+  }
 #if DEBUG_NETWORK_PIPELINE_TIMINGS
   printf("network GPU ms | register %.3f | cull+append %.3f | cap %.3f | existing %.3f | clear %.3f | compact %.3f | new %.3f | lengths %.3f | total %.3f\n",
     elapsedNetworkTiming(NETWORK_TIMING_START, NETWORK_TIMING_REGISTER),
