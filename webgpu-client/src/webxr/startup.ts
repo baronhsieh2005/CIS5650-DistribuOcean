@@ -52,12 +52,12 @@ export interface XRSessionCallbacks {
 }
 
 let device: GPUDevice | undefined;
-let drawXR: ((pass: GPURenderPassEncoder, view: TrackingView, index: number) => boolean) | undefined;
+let drawXR: ((pass: GPURenderPassEncoder, view: TrackingView, index: number, gravityView: TrackingView | undefined, aspect: number) => boolean) | undefined;
 let prepareXR: ((time: number) => NetworkDrawState | void) | undefined;
 let startXR: (() => void) | undefined;
 let xrFormat: GPUTextureFormat | undefined;
 
-export function linkXRRenderer(draw: (pass: GPURenderPassEncoder, view: TrackingView, index: number) => boolean,
+export function linkXRRenderer(draw: (pass: GPURenderPassEncoder, view: TrackingView, index: number, gravityView: TrackingView | undefined, aspect: number) => boolean,
     prepareFrame?: (time: number) => NetworkDrawState | void): void {
     drawXR = draw;
     prepareXR = prepareFrame;
@@ -96,7 +96,6 @@ function observeXR(event: XRDiagnosticEvent): void {
     try {
         callbacks.onDiagnostic?.(event);
     } catch {
-        // Diagnostic observers must not change XR session behavior.
     }
 }
 
@@ -222,17 +221,11 @@ function doDeviceInit(): void {
             stats.viewCount = pose.views.length;
             stats.viewports = viewports;
             observeXR({ type: 'tracked-pose', time: performance.now() });
-            // One synchronous snapshot describes the completed bound used by every view.
             stats.drawState = prepareXR?.(performance.now()) || undefined;
 
             if (time - lastLog >= 50) {
                 lastLog = time;
                 const { position, orientation } = pose.transform;
-                /*console.log('WebXR relative pose', {
-                    position: [position.x, position.y, position.z],
-                    quaternion: [orientation.x, orientation.y, orientation.z, orientation.w],
-                    emulatedPosition: pose.emulatedPosition,
-                });*/
 
                 client?.sendCameraPose({ transform: {
                     position: {
@@ -244,6 +237,7 @@ function doDeviceInit(): void {
                 } });
             }
 
+            const gravityPose = frame.getViewerPose(localSpace!);
             const encoder = gpu.createCommandEncoder();
             for (const [index, view] of pose.views.entries()) {
                 const subImage = binding.getViewSubImage(layer, view);
@@ -273,7 +267,8 @@ function doDeviceInit(): void {
                     0, 1
                 );
 
-                if (drawXR?.(pass, view, index)) ++stats.drawnViews;
+                const gravityView = gravityPose?.views[index];
+                if (drawXR?.(pass, view, index, gravityView, viewport.width / viewport.height)) ++stats.drawnViews;
 
                 pass.end();
             }

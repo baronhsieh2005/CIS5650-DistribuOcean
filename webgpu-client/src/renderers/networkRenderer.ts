@@ -42,9 +42,9 @@ export class NetworkRenderer extends Renderer {
         return this.disposed ? { ...this.stage.drawState, status: 'disposed' } : this.stage.drawState;
     }
 
-    drawXR(pass: GPURenderPassEncoder, view: TrackingView, index: number): boolean {
+    drawXR(pass: GPURenderPassEncoder, view: TrackingView, index: number, gravityView: TrackingView | undefined, aspect: number): boolean {
         const presentation = this.framePresentation;
-        if (!this.disposed) this.waterRenderer.draw(pass);
+        if (!this.disposed) this.waterRenderer.draw(pass, index, view, gravityView, aspect);
         if (this.disposed || !this.stage.renderable || !presentation || presentation.drawBound === 0) return false;
         let camera = this.xrCameras[index];
         if (!camera) {
