@@ -249,7 +249,7 @@ async function connect(): Promise<void> {
             if (stopped) return;
             if (gpuFailure) throw new Error(gpuFailure);
             diagnostics.mark('render-pipeline-construction-completed', performance.now());
-            linkXRRenderer((pass, view, index) => renderer?.drawXR(pass, view, index) ?? false,
+            linkXRRenderer((pass, view, index, gravityView, aspect) => renderer?.drawXR(pass, view, index, gravityView, aspect) ?? false,
                 time => renderer?.prepareFrame(time));
             if (!client?.closed) status.textContent = 'Ready · waiting for START';
         },
