@@ -8,7 +8,7 @@ import { defaultNetworkUrl } from './network/networkUrl';
 import { PACKED_UPDATE_BOID_BYTES, PACKED_NEW_BOID_BYTES } from './network/cudaPacket';
 import { configureCanvas, initWebGPU } from './renderer';
 import { NetworkRenderer } from './renderers/networkRenderer';
-import { createDoryGeometry, DORY_MESH_INFO } from './assets/dory/doryGeometry';
+import { createFishPackGeometry, FISH_PACK_INFO } from './assets/fishGeometry';
 import { NETWORK_GEOMETRY_SCALE, NETWORK_HEADING_DEADBAND_STEPS, NETWORK_SCENE_UP } from './config';
 import { checkedGpuWork } from './renderers/networkDecoder';
 import { NetworkStage } from './stage/networkStage';
@@ -69,11 +69,11 @@ async function connect(): Promise<void> {
         interpolation: interpolate ? 'shortest-arc-nlerp' : 'none', firstUpdate: 'hold',
         deadbandSteps: NETWORK_HEADING_DEADBAND_STEPS, railPolicy: 'hold',
         sceneUp: [...NETWORK_SCENE_UP], unknown: 'scene-default',
-        geometry: DORY_MESH_INFO.id, geometryScale: NETWORK_GEOMETRY_SCALE,
-        vertexCount: DORY_MESH_INFO.vertexCount, indexCount: DORY_MESH_INFO.indexCount,
+        geometry: FISH_PACK_INFO.id, geometryScale: NETWORK_GEOMETRY_SCALE,
+        speciesCount: FISH_PACK_INFO.speciesCount,
     };
-    const mesh = { ...DORY_MESH_INFO, geometryScale: NETWORK_GEOMETRY_SCALE,
-        scaledLength: DORY_MESH_INFO.normalizedLength * NETWORK_GEOMETRY_SCALE };
+    const mesh = { ...FISH_PACK_INFO, geometryScale: NETWORK_GEOMETRY_SCALE,
+        scaledLength: FISH_PACK_INFO.normalizedLength * NETWORK_GEOMETRY_SCALE };
     const captureParam = params.get('capture');
     const captureSequence = captureParam === null ? undefined : Number(captureParam);
     if (captureParam !== null && (!/^\d+$/.test(captureParam) || !Number.isSafeInteger(captureSequence) ||
@@ -99,7 +99,7 @@ async function connect(): Promise<void> {
         `Waiting for reference sequence ${captureSequence}`, `client-reference-${captureSequence}.json`, () => reference);
     if (referenceButton) referenceButton.disabled = true;
     addReportButton('Download session diagnostics (S1)', 'session-diagnostics.json', () => ({
-        version: 1, renderer: 'webxr', benchmarkVariant: 'dory-webxr-v1', orientation,
+        version: 1, renderer: 'webxr', benchmarkVariant: 'fish-pack-webxr-v1', orientation,
         mesh: { ...mesh, colorTargetFormat: colorTargetFormat ?? null },
         interpolation: { enabled: interpolate, method: 'linear-position', timing: 'decode-completion-interval' },
         endpoint: endpoint.href, cameraIndex, slotCapacity: assignedCapacity, expectedClients,
@@ -108,9 +108,9 @@ async function connect(): Promise<void> {
         sessionDiagnostics: diagnostics.report(performance.now()),
         presentation: presentationReport ?? stage?.presentationReport() ?? null,
     }));
-    const benchmarkButton = benchmark ? addReportButton('Download Dory AR benchmark (5s warmup, 30s sample)',
+    const benchmarkButton = benchmark ? addReportButton('Download fish pack AR benchmark (5s warmup, 30s sample)',
         'network-benchmark.json', () => ({ version: 1, cameraIndex, slotCapacity: assignedCapacity, expectedClients, endpoint: endpoint.href,
-            renderer: 'webxr', benchmarkVariant: 'dory-webxr-v1', orientation,
+            renderer: 'webxr', benchmarkVariant: 'fish-pack-webxr-v1', orientation,
             mesh: { ...mesh, colorTargetFormat: colorTargetFormat ?? null },
             interpolation: { enabled: interpolate, method: 'linear-position', timing: 'decode-completion-interval' },
             frameSource: 'XRSession.requestAnimationFrame', completionSource: 'GPUQueue.onSubmittedWorkDone',
@@ -261,7 +261,7 @@ async function connect(): Promise<void> {
             await checkedGpuWork(gpu, async () => {
                 colorTargetFormat = getXRColorFormat();
                 renderer = new NetworkRenderer(gpu, context, canvas, colorTargetFormat, networkStage, renderRate,
-                    error => finish(error instanceof Error ? error.message : String(error)), undefined, createDoryGeometry());
+                    error => finish(error instanceof Error ? error.message : String(error)), undefined, createFishPackGeometry());
             });
             if (stopped) return;
             if (gpuFailure) throw new Error(gpuFailure);

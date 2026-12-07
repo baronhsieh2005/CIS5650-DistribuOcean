@@ -6,7 +6,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import { prepareDoryMesh } from '../prepareDoryMesh.mjs';
 
-// Offline only. The browser imports the generated arrays, not meshoptimizer.
 const meshoptimizerVersion = '1.3.0';
 const sourceVertexHash = '4418b68f65a3135d0ef7f9f017cec2972af972051afafab25033aef813129b43';
 const sourceIndexHash = '773a0eb28de639f26ef8a825c8fb4f9ae651b6ba451cad5de291e6ec62805f65';

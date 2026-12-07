@@ -1,0 +1,859 @@
+{
+    "version": 1,
+    "variant": "fish-pack-preparation-v1",
+    "species": "brown",
+    "name": "Brown fish",
+    "tool": {
+        "name": "meshoptimizer",
+        "version": "1.3.0"
+    },
+    "sourceFiles": {
+        "scene.gltf": "7a7bba7cbb0fb1d26604ab9f5091c48b2802d4a2157074c42543f3ef74b02a9c",
+        "scene.bin": "8af2079289fd6babea40586d9abc23c5ffd6c668fb69d9477d57c49353af9206",
+        "license.txt": "3c95aa0f150208d4bc65aee996f2621fd9645e5b746d26a47715f6239b2ed717"
+    },
+    "selection": {
+        "rootNode": 3,
+        "skinIndex": 0,
+        "meshNodes": [
+            7,
+            8
+        ],
+        "meshes": [
+            0,
+            1
+        ]
+    },
+    "preparation": {
+        "animationSampled": false,
+        "sourceDefaultPoseBounds": {
+            "min": [
+                -0.4204203173994462,
+                -0.9288673416783177,
+                -1.783816328533986
+            ],
+            "max": [
+                0.5427390266504251,
+                0.5413952501003811,
+                1.8271570179009489
+            ]
+        },
+        "removedArmatureWorldTransform": [
+            0.4906801526113431,
+            0.04254730363571546,
+            0.8703003589489318,
+            0,
+            0.6253923501415257,
+            0.6782873778760965,
+            -0.3857598234632902,
+            0,
+            -0.606726788775449,
+            0.7335638758603777,
+            0.3062133958776656,
+            0,
+            -2.070683240890503,
+            4.395991325378418,
+            0.7548192739486694,
+            1
+        ],
+        "removedPivot": [
+            0.06115935462548944,
+            -0.1937360457889683,
+            0.02167034468348139
+        ],
+        "axisCorrection": [
+            -1,
+            1,
+            -1
+        ],
+        "axisCorrectionDeterminant": 1,
+        "uniformScale": 0.7200274692049291,
+        "shaderGeometryScaleIncluded": false,
+        "weightSumRange": [
+            0.9999998994171619,
+            1.0000001043081284
+        ],
+        "weights": "normalized per vertex before blended skin transform",
+        "normals": "original inverse-transpose blended skin normals, normalized and axis-corrected",
+        "textureCoordinatesRetained": false,
+        "skinRetained": false,
+        "animationRetained": false,
+        "defaultBaseColorMaterials": []
+    },
+    "sharedFrame": {
+        "pivot": "default-pose-aabb-center",
+        "localForward": "+Z",
+        "localUp": "+Y",
+        "normalizedLength": 2.6,
+        "bounds": {
+            "min": [
+                -0.3467505872249603,
+                -0.5293146967887878,
+                -1.2999999523162842
+            ],
+            "max": [
+                0.3467505872249603,
+                0.5293146967887878,
+                1.2999999523162842
+            ]
+        },
+        "recenteredPerLod": false,
+        "rescaledPerLod": false,
+        "shaderGeometryScaleIncluded": false
+    },
+    "welding": {
+        "sourceVertices": 1559,
+        "resultVertices": 420,
+        "key": "exact float32 position and RGB bits",
+        "positionalTolerance": 0,
+        "normalPolicy": "first source unit normal at each exact position/color; unlit only, not lighting-equivalent"
+    },
+    "levels": {
+        "reference": {
+            "asset": {
+                "id": "brown-static-v1",
+                "species": "brown",
+                "name": "Brown fish",
+                "vertexCount": 1559,
+                "indexCount": 2442,
+                "triangleCount": 814,
+                "materialCount": 2,
+                "indexFormat": "uint16",
+                "vertexStride": 36,
+                "normalizedLength": 2.6,
+                "pivot": "default-pose-aabb-center",
+                "pose": "gltf-default-node-pose",
+                "localForward": "+Z",
+                "localUp": "+Y",
+                "colorEncoding": "linear-srgb",
+                "shading": "unlit-base-color",
+                "bounds": {
+                    "min": [
+                        -0.3467505872249603,
+                        -0.5293146967887878,
+                        -1.2999999523162842
+                    ],
+                    "max": [
+                        0.3467505872249603,
+                        0.5293146967887878,
+                        1.2999999523162842
+                    ]
+                },
+                "materialParts": [
+                    {
+                        "name": "BrownFish",
+                        "vertexOffset": 0,
+                        "vertexCount": 1295,
+                        "firstIndex": 0,
+                        "indexCount": 2046,
+                        "triangleCount": 682,
+                        "linearColor": [
+                            0.366114,
+                            0.244408,
+                            0.181425
+                        ],
+                        "baseColorSource": "authored-factor"
+                    },
+                    {
+                        "name": "RedPart",
+                        "vertexOffset": 1295,
+                        "vertexCount": 264,
+                        "firstIndex": 2046,
+                        "indexCount": 396,
+                        "triangleCount": 132,
+                        "linearColor": [
+                            0.394582,
+                            0.15793,
+                            0.168939
+                        ],
+                        "baseColorSource": "authored-factor"
+                    }
+                ],
+                "source": {
+                    "title": "Fish",
+                    "author": "rkuhlf",
+                    "url": "https://sketchfab.com/3d-models/fish-5a2b7976ef5c44658de22e98bf381277",
+                    "authorURL": "https://sketchfab.com/rkuhlf",
+                    "license": "CC-BY-4.0",
+                    "licenseURL": "https://creativecommons.org/licenses/by/4.0/"
+                },
+                "lod": {
+                    "variant": "fish-pack-lod-v1",
+                    "level": "reference",
+                    "selection": "fixed",
+                    "method": "source-default-pose",
+                    "trianglesSimplified": false,
+                    "cacheOptimized": false,
+                    "normalPolicy": "original inverse-transpose blended skin normals, normalized and axis-corrected"
+                }
+            },
+            "uploadBytes": {
+                "vertices": 56124,
+                "indices": 4884,
+                "total": 61008
+            },
+            "gpuUploadBytes": {
+                "vertices": 56124,
+                "indices": 4884,
+                "total": 61008,
+                "indexPadding": 0
+            },
+            "dataHashes": {
+                "vertexFloat32LE": "faddf21e47cebdbc9a0d92e603aad6b747e8ebae61d90c825977708a7e6f99d1",
+                "indexUint16LE": "602d54effb65884e552b32ab0033889cc1ad69355067e74781db57867ca31c8a"
+            }
+        },
+        "welded": {
+            "asset": {
+                "id": "brown-welded-v1",
+                "species": "brown",
+                "name": "Brown fish",
+                "vertexCount": 420,
+                "indexCount": 2442,
+                "triangleCount": 814,
+                "materialCount": 2,
+                "indexFormat": "uint16",
+                "vertexStride": 36,
+                "normalizedLength": 2.6,
+                "pivot": "default-pose-aabb-center",
+                "pose": "gltf-default-node-pose",
+                "localForward": "+Z",
+                "localUp": "+Y",
+                "colorEncoding": "linear-srgb",
+                "shading": "unlit-base-color",
+                "bounds": {
+                    "min": [
+                        -0.3467505872249603,
+                        -0.5293146967887878,
+                        -1.2999999523162842
+                    ],
+                    "max": [
+                        0.3467505872249603,
+                        0.5293146967887878,
+                        1.2999999523162842
+                    ]
+                },
+                "materialParts": [
+                    {
+                        "name": "BrownFish",
+                        "vertexOffset": 0,
+                        "vertexCount": 343,
+                        "firstIndex": 0,
+                        "indexCount": 2046,
+                        "triangleCount": 682,
+                        "linearColor": [
+                            0.366114,
+                            0.244408,
+                            0.181425
+                        ],
+                        "baseColorSource": "authored-factor"
+                    },
+                    {
+                        "name": "RedPart",
+                        "vertexOffset": 343,
+                        "vertexCount": 77,
+                        "firstIndex": 2046,
+                        "indexCount": 396,
+                        "triangleCount": 132,
+                        "linearColor": [
+                            0.394582,
+                            0.15793,
+                            0.168939
+                        ],
+                        "baseColorSource": "authored-factor"
+                    }
+                ],
+                "source": {
+                    "title": "Fish",
+                    "author": "rkuhlf",
+                    "url": "https://sketchfab.com/3d-models/fish-5a2b7976ef5c44658de22e98bf381277",
+                    "authorURL": "https://sketchfab.com/rkuhlf",
+                    "license": "CC-BY-4.0",
+                    "licenseURL": "https://creativecommons.org/licenses/by/4.0/"
+                },
+                "lod": {
+                    "variant": "fish-pack-lod-v1",
+                    "level": "welded",
+                    "sourceId": "brown-static-v1",
+                    "sourceVertexCount": 1559,
+                    "sourceTriangleCount": 814,
+                    "selection": "fixed",
+                    "normalPolicy": "first source unit normal at each exact position/color; unlit only, not lighting-equivalent",
+                    "method": "exact-position-color-weld",
+                    "trianglesSimplified": false,
+                    "cacheOptimized": false,
+                    "targetTriangleCount": 814,
+                    "measuredError": 0,
+                    "errorMetric": "exact triangle positions and colors"
+                }
+            },
+            "uploadBytes": {
+                "vertices": 15120,
+                "indices": 4884,
+                "total": 20004
+            },
+            "gpuUploadBytes": {
+                "vertices": 15120,
+                "indices": 4884,
+                "total": 20004,
+                "indexPadding": 0
+            },
+            "dataHashes": {
+                "vertexFloat32LE": "df426e9d14ba064f2560057b23e50aa2596c14fea741b05076fb80979253b79a",
+                "indexUint16LE": "63008b44f488a07da3c9becdaed235c9b768bc5e77d6f9b9bc24939481f067e3"
+            }
+        },
+        "medium": {
+            "asset": {
+                "id": "brown-medium-v1",
+                "species": "brown",
+                "name": "Brown fish",
+                "vertexCount": 190,
+                "indexCount": 1008,
+                "triangleCount": 336,
+                "materialCount": 2,
+                "indexFormat": "uint16",
+                "vertexStride": 36,
+                "normalizedLength": 2.6,
+                "pivot": "default-pose-aabb-center",
+                "pose": "gltf-default-node-pose",
+                "localForward": "+Z",
+                "localUp": "+Y",
+                "colorEncoding": "linear-srgb",
+                "shading": "unlit-base-color",
+                "bounds": {
+                    "min": [
+                        -0.3467505872249603,
+                        -0.5293146967887878,
+                        -1.2999999523162842
+                    ],
+                    "max": [
+                        0.3467505872249603,
+                        0.5293146967887878,
+                        1.2999999523162842
+                    ]
+                },
+                "materialParts": [
+                    {
+                        "name": "BrownFish",
+                        "vertexOffset": 0,
+                        "vertexCount": 113,
+                        "firstIndex": 0,
+                        "indexCount": 612,
+                        "triangleCount": 204,
+                        "linearColor": [
+                            0.366114,
+                            0.244408,
+                            0.181425
+                        ],
+                        "baseColorSource": "authored-factor"
+                    },
+                    {
+                        "name": "RedPart",
+                        "vertexOffset": 113,
+                        "vertexCount": 77,
+                        "firstIndex": 612,
+                        "indexCount": 396,
+                        "triangleCount": 132,
+                        "linearColor": [
+                            0.394582,
+                            0.15793,
+                            0.168939
+                        ],
+                        "baseColorSource": "authored-factor"
+                    }
+                ],
+                "source": {
+                    "title": "Fish",
+                    "author": "rkuhlf",
+                    "url": "https://sketchfab.com/3d-models/fish-5a2b7976ef5c44658de22e98bf381277",
+                    "authorURL": "https://sketchfab.com/rkuhlf",
+                    "license": "CC-BY-4.0",
+                    "licenseURL": "https://creativecommons.org/licenses/by/4.0/"
+                },
+                "lod": {
+                    "variant": "fish-pack-lod-v1",
+                    "level": "medium",
+                    "sourceId": "brown-static-v1",
+                    "sourceVertexCount": 1559,
+                    "sourceTriangleCount": 814,
+                    "selection": "fixed",
+                    "normalPolicy": "first source unit normal at each exact position/color; unlit only, not lighting-equivalent",
+                    "method": "meshoptimizer-attribute-simplification",
+                    "meshoptimizerVersion": "1.3.0",
+                    "trianglesSimplified": true,
+                    "cacheOptimized": true,
+                    "targetTriangleCount": 180,
+                    "targetError": 0.008,
+                    "measuredError": 0.007954290136694908,
+                    "errorMetric": "normalized combined position and RGB approximation; not a pixel bound",
+                    "attributeWeights": [
+                        1,
+                        1,
+                        1
+                    ],
+                    "flags": [
+                        "Permissive"
+                    ],
+                    "lockMaterialBoundaries": true,
+                    "preserveMaterialParts": [
+                        "RedPart"
+                    ],
+                    "lockedVertices": 134,
+                    "protectedSourceTriangles": [
+                        276,
+                        304,
+                        320,
+                        335,
+                        518,
+                        570,
+                        638,
+                        682,
+                        683,
+                        684,
+                        685,
+                        686,
+                        687,
+                        688,
+                        689,
+                        690,
+                        691,
+                        692,
+                        693,
+                        694,
+                        695,
+                        696,
+                        697,
+                        698,
+                        699,
+                        700,
+                        701,
+                        702,
+                        703,
+                        704,
+                        705,
+                        706,
+                        707,
+                        708,
+                        709,
+                        710,
+                        711,
+                        712,
+                        713,
+                        714,
+                        715,
+                        716,
+                        717,
+                        718,
+                        719,
+                        720,
+                        721,
+                        722,
+                        723,
+                        724,
+                        725,
+                        726,
+                        727,
+                        728,
+                        729,
+                        730,
+                        731,
+                        732,
+                        733,
+                        734,
+                        735,
+                        736,
+                        737,
+                        738,
+                        739,
+                        740,
+                        741,
+                        742,
+                        743,
+                        744,
+                        745,
+                        746,
+                        747,
+                        748,
+                        749,
+                        750,
+                        751,
+                        752,
+                        753,
+                        754,
+                        755,
+                        756,
+                        757,
+                        758,
+                        759,
+                        760,
+                        761,
+                        762,
+                        763,
+                        764,
+                        765,
+                        766,
+                        767,
+                        768,
+                        769,
+                        770,
+                        771,
+                        772,
+                        773,
+                        774,
+                        775,
+                        776,
+                        777,
+                        778,
+                        779,
+                        780,
+                        781,
+                        782,
+                        783,
+                        784,
+                        785,
+                        786,
+                        787,
+                        788,
+                        789,
+                        790,
+                        791,
+                        792,
+                        793,
+                        794,
+                        795,
+                        796,
+                        797,
+                        798,
+                        799,
+                        800,
+                        801,
+                        802,
+                        803,
+                        804,
+                        805,
+                        806,
+                        807,
+                        808,
+                        809,
+                        810,
+                        811,
+                        812,
+                        813
+                    ],
+                    "sourceColorComponents": [
+                        {
+                            "material": "BrownFish",
+                            "sourceTriangleCount": 682,
+                            "protectedSourceTriangle": 304
+                        },
+                        {
+                            "material": "RedPart",
+                            "sourceTriangleCount": 80,
+                            "protectedSourceTriangle": 775
+                        },
+                        {
+                            "material": "RedPart",
+                            "sourceTriangleCount": 52,
+                            "protectedSourceTriangle": 729
+                        }
+                    ],
+                    "positionsUpdated": false,
+                    "colorsUpdated": false,
+                    "outputPaletteValidated": true
+                }
+            },
+            "uploadBytes": {
+                "vertices": 6840,
+                "indices": 2016,
+                "total": 8856
+            },
+            "gpuUploadBytes": {
+                "vertices": 6840,
+                "indices": 2016,
+                "total": 8856,
+                "indexPadding": 0
+            },
+            "dataHashes": {
+                "vertexFloat32LE": "2c64b848677e3a38c3fe8bf40f84ae4c6a965e9bcc661f89a027ccbca064b96d",
+                "indexUint16LE": "b7a11a61d782cccca2596c5dd00a735b2d6096230a49d753ec3835a5ffe4b7d5"
+            }
+        },
+        "low": {
+            "asset": {
+                "id": "brown-low-v1",
+                "species": "brown",
+                "name": "Brown fish",
+                "vertexCount": 150,
+                "indexCount": 753,
+                "triangleCount": 251,
+                "materialCount": 2,
+                "indexFormat": "uint16",
+                "vertexStride": 36,
+                "normalizedLength": 2.6,
+                "pivot": "default-pose-aabb-center",
+                "pose": "gltf-default-node-pose",
+                "localForward": "+Z",
+                "localUp": "+Y",
+                "colorEncoding": "linear-srgb",
+                "shading": "unlit-base-color",
+                "bounds": {
+                    "min": [
+                        -0.3467505872249603,
+                        -0.5293146967887878,
+                        -1.2999999523162842
+                    ],
+                    "max": [
+                        0.3467505872249603,
+                        0.5293146967887878,
+                        1.2999999523162842
+                    ]
+                },
+                "materialParts": [
+                    {
+                        "name": "BrownFish",
+                        "vertexOffset": 0,
+                        "vertexCount": 73,
+                        "firstIndex": 0,
+                        "indexCount": 357,
+                        "triangleCount": 119,
+                        "linearColor": [
+                            0.366114,
+                            0.244408,
+                            0.181425
+                        ],
+                        "baseColorSource": "authored-factor"
+                    },
+                    {
+                        "name": "RedPart",
+                        "vertexOffset": 73,
+                        "vertexCount": 77,
+                        "firstIndex": 357,
+                        "indexCount": 396,
+                        "triangleCount": 132,
+                        "linearColor": [
+                            0.394582,
+                            0.15793,
+                            0.168939
+                        ],
+                        "baseColorSource": "authored-factor"
+                    }
+                ],
+                "source": {
+                    "title": "Fish",
+                    "author": "rkuhlf",
+                    "url": "https://sketchfab.com/3d-models/fish-5a2b7976ef5c44658de22e98bf381277",
+                    "authorURL": "https://sketchfab.com/rkuhlf",
+                    "license": "CC-BY-4.0",
+                    "licenseURL": "https://creativecommons.org/licenses/by/4.0/"
+                },
+                "lod": {
+                    "variant": "fish-pack-lod-v1",
+                    "level": "low",
+                    "sourceId": "brown-static-v1",
+                    "sourceVertexCount": 1559,
+                    "sourceTriangleCount": 814,
+                    "selection": "fixed",
+                    "normalPolicy": "first source unit normal at each exact position/color; unlit only, not lighting-equivalent",
+                    "method": "meshoptimizer-attribute-simplification",
+                    "meshoptimizerVersion": "1.3.0",
+                    "trianglesSimplified": true,
+                    "cacheOptimized": true,
+                    "targetTriangleCount": 180,
+                    "targetError": 0.02,
+                    "measuredError": 0.01728559471666813,
+                    "errorMetric": "normalized combined position and RGB approximation; not a pixel bound",
+                    "attributeWeights": [
+                        1,
+                        1,
+                        1
+                    ],
+                    "flags": [
+                        "Permissive"
+                    ],
+                    "lockMaterialBoundaries": true,
+                    "preserveMaterialParts": [
+                        "RedPart"
+                    ],
+                    "lockedVertices": 134,
+                    "protectedSourceTriangles": [
+                        276,
+                        304,
+                        320,
+                        335,
+                        518,
+                        570,
+                        638,
+                        682,
+                        683,
+                        684,
+                        685,
+                        686,
+                        687,
+                        688,
+                        689,
+                        690,
+                        691,
+                        692,
+                        693,
+                        694,
+                        695,
+                        696,
+                        697,
+                        698,
+                        699,
+                        700,
+                        701,
+                        702,
+                        703,
+                        704,
+                        705,
+                        706,
+                        707,
+                        708,
+                        709,
+                        710,
+                        711,
+                        712,
+                        713,
+                        714,
+                        715,
+                        716,
+                        717,
+                        718,
+                        719,
+                        720,
+                        721,
+                        722,
+                        723,
+                        724,
+                        725,
+                        726,
+                        727,
+                        728,
+                        729,
+                        730,
+                        731,
+                        732,
+                        733,
+                        734,
+                        735,
+                        736,
+                        737,
+                        738,
+                        739,
+                        740,
+                        741,
+                        742,
+                        743,
+                        744,
+                        745,
+                        746,
+                        747,
+                        748,
+                        749,
+                        750,
+                        751,
+                        752,
+                        753,
+                        754,
+                        755,
+                        756,
+                        757,
+                        758,
+                        759,
+                        760,
+                        761,
+                        762,
+                        763,
+                        764,
+                        765,
+                        766,
+                        767,
+                        768,
+                        769,
+                        770,
+                        771,
+                        772,
+                        773,
+                        774,
+                        775,
+                        776,
+                        777,
+                        778,
+                        779,
+                        780,
+                        781,
+                        782,
+                        783,
+                        784,
+                        785,
+                        786,
+                        787,
+                        788,
+                        789,
+                        790,
+                        791,
+                        792,
+                        793,
+                        794,
+                        795,
+                        796,
+                        797,
+                        798,
+                        799,
+                        800,
+                        801,
+                        802,
+                        803,
+                        804,
+                        805,
+                        806,
+                        807,
+                        808,
+                        809,
+                        810,
+                        811,
+                        812,
+                        813
+                    ],
+                    "sourceColorComponents": [
+                        {
+                            "material": "BrownFish",
+                            "sourceTriangleCount": 682,
+                            "protectedSourceTriangle": 304
+                        },
+                        {
+                            "material": "RedPart",
+                            "sourceTriangleCount": 80,
+                            "protectedSourceTriangle": 775
+                        },
+                        {
+                            "material": "RedPart",
+                            "sourceTriangleCount": 52,
+                            "protectedSourceTriangle": 729
+                        }
+                    ],
+                    "positionsUpdated": false,
+                    "colorsUpdated": false,
+                    "outputPaletteValidated": true
+                }
+            },
+            "uploadBytes": {
+                "vertices": 5400,
+                "indices": 1506,
+                "total": 6906
+            },
+            "gpuUploadBytes": {
+                "vertices": 5400,
+                "indices": 1508,
+                "total": 6908,
+                "indexPadding": 2
+            },
+            "dataHashes": {
+                "vertexFloat32LE": "3311354c62bebb8d7380546329e72b9b6284024220697b3c484e240bf70db58e",
+                "indexUint16LE": "867f29353df6035877eac4284fd21cbcb36114b002653d22d15332b0cb850e5d"
+            }
+        }
+    }
+}

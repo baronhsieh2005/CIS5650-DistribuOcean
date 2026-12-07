@@ -4,7 +4,7 @@ import type { TrackingView } from '../webxr/startup';
 import { Renderer } from '../renderer';
 import type { NetworkDrawState, NetworkPresentationGeneration, NetworkStage } from '../stage/networkStage';
 import { NetworkBoidRenderer } from './networkBoidRenderer';
-import type { NetworkBoidGeometry } from './networkBoidGeometry';
+import type { NetworkBoidGeometryInput } from './networkBoidGeometry';
 import { WaterRenderer } from './waterRenderer';
 
 export class NetworkRenderer extends Renderer {
@@ -22,7 +22,7 @@ export class NetworkRenderer extends Renderer {
         private readonly stage: NetworkStage, private readonly renderRate: HTMLElement,
         private readonly onFailure: (error: unknown) => void,
         private readonly onFrameEvent?: (event: 'submit' | 'complete', time: number) => void,
-        geometry?: NetworkBoidGeometry) {
+        geometry?: NetworkBoidGeometryInput) {
         super();
         this.boidRenderer = new NetworkBoidRenderer(device, context, canvas, stage.camera, format, stage.interpolation, geometry);
         try {

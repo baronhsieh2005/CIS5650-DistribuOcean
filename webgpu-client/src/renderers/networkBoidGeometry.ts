@@ -8,6 +8,13 @@ export interface NetworkBoidGeometry {
     readonly indices: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
 }
 
+export interface NetworkBoidGeometryGroup {
+    // Four immutable meshes. Slot % 4 selects its mesh for this client session.
+    readonly meshes: readonly NetworkBoidGeometry[];
+}
+
+export type NetworkBoidGeometryInput = NetworkBoidGeometry | NetworkBoidGeometryGroup;
+
 export function createNetworkBoidProxy(): NetworkBoidGeometry {
     // Model-local +Z is the nose, +Y is dorsal. Scale is applied in the shader once.
     const nose = [0, 0, 1.6];

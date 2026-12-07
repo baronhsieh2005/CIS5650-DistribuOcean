@@ -22,6 +22,11 @@ struct VertexOutput {
 
 @group(0) @binding(0) var<uniform> camera: Camera;
 
+// The single-mesh path uses the defaults. Mixed draws read every fourth state
+// through their instance-buffer stride and use this same original slot for I1.
+override NETWORK_SLOT_STEP: u32 = 1u;
+override NETWORK_SLOT_OFFSET: u32 = 0u;
+
 fn networkWorldPosition(center: vec3<f32>, orientation: vec4<f32>, localPosition: vec3<f32>) -> vec3<f32> {
     return center + rotateNetworkVector(orientation, localPosition * NETWORK_GEOMETRY_SCALE);
 }
@@ -42,7 +47,8 @@ fn makeNetworkBoidVertex(localPosition: vec3<f32>, color: vec3<f32>, boid: Netwo
 }
 
 @vertex
-fn networkVertex(@builtin(instance_index) slot: u32, boid: NetworkBoidVertex, mesh: NetworkMeshVertex) -> VertexOutput {
+fn networkVertex(@builtin(instance_index) instance: u32, boid: NetworkBoidVertex, mesh: NetworkMeshVertex) -> VertexOutput {
+    let slot = instance * NETWORK_SLOT_STEP + NETWORK_SLOT_OFFSET;
     let displayed = interpolateNetworkBoid(slot, NetworkBoidState(boid.positionAndActive, boid.orientationQuat));
     return makeNetworkBoidVertex(mesh.position, mesh.color, displayed);
 }
