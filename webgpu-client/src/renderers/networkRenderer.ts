@@ -5,9 +5,11 @@ import { Renderer } from '../renderer';
 import type { NetworkDrawState, NetworkPresentationGeneration, NetworkStage } from '../stage/networkStage';
 import { NetworkBoidRenderer } from './networkBoidRenderer';
 import type { NetworkBoidGeometry } from './networkBoidGeometry';
+import { WaterRenderer } from './waterRenderer';
 
 export class NetworkRenderer extends Renderer {
     private readonly boidRenderer: NetworkBoidRenderer;
+    private readonly waterRenderer: WaterRenderer;
     private readonly xrCameras: Array<{ buffer: GPUBuffer; bindGroup: GPUBindGroup }> = [];
     private framePending = false;
     private disposed = false;
@@ -23,11 +25,18 @@ export class NetworkRenderer extends Renderer {
         geometry?: NetworkBoidGeometry) {
         super();
         this.boidRenderer = new NetworkBoidRenderer(device, context, canvas, stage.camera, format, stage.interpolation, geometry);
+        try {
+            this.waterRenderer = new WaterRenderer(device, format);
+        } catch (error) {
+            this.boidRenderer.destroy();
+            throw error;
+        }
     }
 
     prepareFrame(time: number): NetworkDrawState {
         // Borrow one generation until this synchronous frame has been encoded and submitted.
         // Keeping it across an await would break the retired bank's queue-order guarantee.
+        if (!this.disposed) this.waterRenderer.update(time);
         this.framePresentation = this.disposed ? undefined : this.stage.presentation;
         if (this.framePresentation) this.stage.interpolation.update(time, this.framePresentation.timing);
         return this.disposed ? { ...this.stage.drawState, status: 'disposed' } : this.stage.drawState;
@@ -35,6 +44,7 @@ export class NetworkRenderer extends Renderer {
 
     drawXR(pass: GPURenderPassEncoder, view: TrackingView, index: number): boolean {
         const presentation = this.framePresentation;
+        if (!this.disposed) this.waterRenderer.draw(pass);
         if (this.disposed || !this.stage.renderable || !presentation || presentation.drawBound === 0) return false;
         let camera = this.xrCameras[index];
         if (!camera) {
@@ -63,6 +73,7 @@ export class NetworkRenderer extends Renderer {
         this.stop();
         this.framePresentation = undefined;
         this.boidRenderer.destroy();
+        this.waterRenderer.destroy();
         this.stage.dispose();
         for (const camera of this.xrCameras) camera?.buffer.destroy();
         this.xrCameras.length = 0;
