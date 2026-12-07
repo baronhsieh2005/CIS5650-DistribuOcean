@@ -1,4 +1,5 @@
-DistrubOcean ============
+DistrubOcean 
+============
 
 **University of Pennsylvania, CIS 5650: GPU Programming and Architecture Final Project**
 
@@ -49,6 +50,7 @@ Each phone is also responsible for periodically sending back position and rotati
 ## Feasibility Probe
 
 One issue that came up with this idea originally was that, relative to everything else, networking is very slow, and modern phones are extremely powerful. Due to this, there may never be a case where the CUDA side becomes a bottleneck, and networking may always be the limiting factor. In order to investigate if this is true and whether our project has a practical use case, we did some benchmarking.
+Note as well that all of this was part of an initial proposal, so some numbers and plans have changed since this (such as our exact compression algorithm). This was meant to serve as a proof of concept showcasing that, with one algorithm (even if it is not optimal) we are still able to create a realistic problem that we can solve.
 
 ### Networking Limitations
 
@@ -91,13 +93,13 @@ More importantly, as we increase the computational complexity of the simulation 
 This gave us a basis for continuing with the project and focusing our optimizations on the CUDA simulation, multi-camera culling, and efficient packet creation and transmission.
 
 Architecture
-------------
+============
 
 # CUDA Server
 
 ## Overall Pipeline
 
-<ASDF ADD DIAGRAM>
+![](images/cuda_pipeline.png)
 
 ## Network Packet Creation
 
@@ -107,7 +109,7 @@ As discussed in the feasibility probe, sending all visible boids' position and v
 
 ### Compressed Format
 
-<ASDF INSERT COMPRESSION DIAGRAMS>
+![](compressed-boid-records.png)
 
 Our compression format relies on 2 main packet buffers: the `UpdateBoidData` and `NewBoidData` packets.
 
@@ -129,6 +131,11 @@ If there is currenlty no boid associated with this slot, we instead store a free
 
 It is worth noting that for the rest of this section, when we refer to a "slot" in the packet, we are referring to a single 6 byte position that has been either associated with a specific boid from last update, or is free and is currenlty unassociated with any boid.
 
+#### Results
+
+After using this compression algorithm, compared to a standard 24 bytes per boid (12 bytes for position and velocity direction), we get the following comparison showcasing how much space we saved:
+![](packet-size-chart.png)
+
 ### Per-Phone State
 
 For each phone/virtual camera, we want them to have their own persistent view of the data. To do this, we created the following primary buffers:
@@ -138,10 +145,6 @@ For each phone/virtual camera, we want them to have their own persistent view of
 - `boidIdBySlotInPacket`: Reverse map of the previous array, storing stable boid ID currenlty occupying each slot, with UINT32_MAX representing no boid.
 - `clientPositionsByPhone`: Position the server expects the client to have reconstructed for each slot. Used for drift correction.
 - `packetEpochsByPhone`: Tracks epoch (increased by one each update) each slot of each phone was last selected. Slots from previous epocs must be no longer inside the corresponding camera's visible range, so this allows us to easily find slots to remove.
-
-### Pipeline
-
-<ASDF include pipeline image>
 
 #### Snapshot Simulation State
 
@@ -161,7 +164,7 @@ For this step, our original naive implementation copmared each boid against each
 This was replaced by the efficient G-PICS style culling algorithm described in the G-PICS section.
 
 Additionally, since we want to support users moving their camera in a circle fast without having too much input delay, we added support for 3 different culling methods.
-<ASDF show diagram of all 3>
+![](images/compression-algs.png)
 1. View Frustum: We cull a boid if it is outside the view frustum of this camera, meaning it is not visible.
 2. Spherical Distance: We cull a boid if it is outside a specified distance from the camera in any direction (creating a sphere of boids around them)
 3. Hybrid: We cull a boid only if it is not in the view frustum and it is not within a smaller spherical distance from the camera.
@@ -176,7 +179,7 @@ This kernel is launched over all boids and all cameras, using a 2 dimensional la
 
 ##### Drift Correction
 
-Since we are heavily compressing the data (from 4 byte floats for each axis to a single byte for each axis), we will inevitably lose some information. Over time, this could result in some drift if a boid remains on screen for a long time. To account for this, everytime we calculate the position deltas from last frame, instead of using the actual old position data, we use a special one calculated each frame by decompressing the compressed position delta and adding it to the buffer.
+Since we are heavily compressing the data (from 4 byte floats for each axis to 2 bytes for each axis), we will inevitably lose some information. Over time, this could result in some drift if a boid remains on screen for a long time. To account for this, everytime we calculate the position deltas from last frame, instead of using the actual old position data, we use a special one calculated each frame by decompressing the compressed position delta and adding it to the buffer.
 This means that, every frame, this buffer stores the corresponding position decoded by the actual phone client, so our position data will give it an offset to get as close to the new current value taking that into account.
 
 #### Populating new boids
@@ -210,6 +213,8 @@ After building all the packet arrays, we run a final kernel to determine each ph
 
 #### Batched Stream Compaction
 
+![](images/batched-stream-compaction.png)
+
 One major slowdown mentioned was the free slot's per-phone stream compaction. In order to reduce the kernel invocation overhead, we created a one-kernel batched stream compaction. This was created using the `Cub` library's per-block scan implementation inside our kernel.
 We therefore created a 3D kernel invocation, over the packet boid slots, phones, and size 2 for which array is being stream compacted. By tuning the block size to only one array type (free list or new-boid map) and one phone, this allowed us to treat it as many per block scans, which was per-phone and per-array.
 Since each array could be greater than a block in size, we then do a scan over the sum totals of each block (stored during the original scan). It suffices to just do this once and not recursively given max size of our phone buffers.
@@ -229,8 +234,7 @@ After removing the distance sorting described above, we started by using just a 
 
 ### Simulation + Network Concurrency
 
-The last optimization we added was intended to boost simulation steps/s. Originally, instead of creating a snapshot, once we were ready to create a network packet, we halted the simulation until the packet was sent and then continued the simulation. In order to prevent this buffering, we looked into CUDA Streams and CPU Multithreading. This gives us the following pipeline:
-<ASDF PIPELINE DIGRAM>
+The last optimization we added was intended to boost simulation steps/s. Originally, instead of creating a snapshot, once we were ready to create a network packet, we halted the simulation until the packet was sent and then continued the simulation. In order to prevent this buffering, we looked into CUDA Streams and CPU Multithreading. This gives us the synchronization pipeline showcased in the diagram above.
 
 Firstly, we created seperate CUDA streams for simulation and network packet creation to allow these to run asynchronously with respect to each other. In order to make sure there are no data races, we create a snapshot of the simulation before creation as described above.
 
@@ -257,9 +261,12 @@ For the rest of the GPICS section, we will be referring to camera visibility. Fo
 To start, the naive implementation was to do a kernel over all boids, and then check for each which cameras they overlap with, and atomicAdd themselves to that respective list. 
 For G-PICS, we split this into 2 different kernels, with the flow represented by the diagram here from the paper:
 
-<ASDF put diagram here>
+![](images/gpics-culling.png)
 
 The first kernel determines which cameras can see each grid cell, and then the second kernel uses this information to create the actual output lists. We will go more into detail on both of these in the following 2 sections.
+
+The overall pipeline is showcased below:
+![](images/gpics-pipeline.png)
 
 #### Registration Kernel
 
@@ -269,7 +276,7 @@ This kernel parallelizes over each grid cell and each camera with a 2D launch, a
 
 #### Processing Kernel
 
-This second kernel's initial implementation launched with one block per each grid cell, and then one thread per camera. This allows the positions of each boid in this cell to be loaded into shared memory, and then atomicAdd's boids to each camera's output list if visible. 
+This second kernel's initial implementation launched with one block per each grid cell, and then one thread per camera. This allows the positions of each boid in this cell to be loaded into shared memory, and then atomicAdd's boids to each camera's output list if visible. If there are no cameras that can see this cell, then we skip this cell.
 
 This was followed directly from the paper, but after comparing with the naive method this ended up being much less efficient (shown in the performance comparisons section). To do this, I used 2 main performance optimizations highlighted below to replace the corresponding parts of the original.
 
@@ -294,6 +301,11 @@ After this atomic add, we use a shuffle sync to share the first free index alloc
 
 The reason we decided to do the tile creation loop first and then the warps walking over cameras is to allow every thread to collaborate on populating the shared memory, even if they don't have work to do in this iteration of the loop.
 
+##### Performance Analysis
+
+After adding both of these optimizations, the performance can be seen in this graph below (with Naive culling as a baseline):
+![](culling-warp-optimized.png)
+
 ## Optimized Dynamic Updating Octree (GLINT)
 
 ### Why GLINT over G-PICS Tree?
@@ -309,9 +321,18 @@ After doing this, we can further process the person-parent pairs to determine wh
 After doing all the updates, GLINT then handling the dynamic resizing. The idea is to check all current leaves and check if any are greater than a certain density threshold. If it is, then we split the leaf into 8 children. After this we do another pass over all parents of leaves, and determine if the sum of people in all children are smaller than a threshold, and then merges all 8 children into one node. 
 This topology update is then applied for next frame when the people once again partition themselves by walking down this tree.
 
+In order to view this tree's topology changing in real time, we added a wireframe visualizer, and have showcased 2 examples here:
+
+Global View:
+![](images/global-glint.gif)
+
+Local View:
+![](images/local-glint.gif)
+
 ### Tree Representation in Memory
 
 The following is a diagram from the GLINT paper showing the representation in memory:
+![](images/glint-representation.png)
 
 There are 4 main buffers stored on the GPU.
 - `node_lst`: Pre-Allocated list of Tree nodes. Each one stores child indices (if not a leaf), partition_idx and size (if leaf), and min/max coords
@@ -325,7 +346,7 @@ While the original paper was using this to represent a 2D quadtree, I extended t
 
 Due to the nature of this paper, we are able to not only maintain this structure for culling, but are also able to replace the Uniform Grid for simulation so we still only have one structure we need to maintain. Given this, the new Simulation pipeline is shown in the diagram here and further elaborated in the following sections.
 
-<ASDF ADD PIPELINE DIAGRAM HERE>
+![](images/glint-simulation-pipeline.png)
 
 ### Tree Construction
 
@@ -427,7 +448,13 @@ In order to integrate this with G-PICS, we changed the network packet's snapshot
 
 For the actual G-PICS culling, we then just replaced the Uniform Grid in the kernels with the Active Leaves, allowing us to have better distributed work and reducing the number of super-dense or super-sparse cells.
 
-<ASDF put performance results>
+The following are 3 graphs of the resulting performance of all 3 impementations (GLINT + GPICS, Uniform Grid + GPICS, and naive culling + Uniform Grid) at different camera counts:
+
+![](20cam-cull.png)
+![](100cam-cull.png)
+![](1000cam-cull.png)
+
+As we see here, although the pipeline is quicker at lower camera counts and lower boid counts with Uniform Grid + GPICS, as we extrapolate up our GLINT + GPICS ends up much quicker
 
 ### Limitations
 
@@ -439,7 +466,7 @@ The paper describes a method of overflow handling where it is placed in addition
 
 ## Visualization
 
-The CUDA Server includes an optional visualization mode for inspecting the simulation and spatial structures during development. It renders the boidss simulation alongside indicator for virtual cameras, making it possible to see their positions and orientations updating in real time.
+The CUDA Server includes an optional visualization mode for inspecting the simulation and spatial structures during development. It renders the boids simulation alongside indicator for virtual cameras, making it possible to see their positions and orientations updating in real time.
 
 The viewer supports switching between local camera viewpoints and a seperate global camera that orbits the simulation. Local camera controls, for virtual cameras without an associated physical client phone, allows movement and rotation throughout the scene. For the virtual camera's associated with each phone, this allows for comparison between what the host thinks the local phones should see and what is actually visible on their screen, to verify the information matches up.
 This is done with `G` to toggle between global and local view, and then `F` to switch between different local camera views in order.
@@ -450,6 +477,76 @@ This is toggled with `H` when GLINT is enabled.
 This visualization is implemented through a very simple OpenGL interop. The reason we went for this over a more modern API (such as Vulkan) is that this is not a core focus of the project and is there primarily as a means of debugging. The primary visual focus of this project was instead on the WebGPU client side, and the server's focus is the primary CUDA computations.
 
 # WebGPU Client
+
+## AR Integration (WebXR)
+
+In order to add the AR integration, we went with the WebXR library. This supports an experimental WebXR/WebGPU binding and allows us to start an immersive AR session for Android Chrome.
+This brings us to our decision to drop IOS support and only create this project for Android devices. In order to keep this as an easily-accessible web app in WebGPU and not require a dedicated app to run, we woul need proper position/rotation tracking via the web. However, IOS blocks this with all major web browsers (safari, chrome, etc).
+With Android, we are able to get WebXR (a powerful library for AR development) to get 6 degrees of freedom tracking on major web browsers (i.e. chrome) and integrate directly with WebGPU, so we went ahead with this for our implementation.
+
+### 6 Degrees of Freedom Tracking
+
+Firstly, we integrated 6 Degrees of Freedom tracking (extremely precise relative position tracking in 3D space). 
+To do this, we first request a local reference space from WebXR and obtain.an initial view Pose.
+We then establish and offset reference opse from that initial poose, so subsequent positions and orientations are relative to that starting pose.
+
+Each XR frame, we then setup a callback to read translation and quaternion orientation data from WebXR (in meters), convert that to simulation units (configurable parameter).
+After this, we can update our current position pose from this and run our rendering pipeline.
+
+One limitation we have here is that we have no way to determine relative positions to the other phones in the simulation. Currently, we just have each phone start at the origin (0,0,0), and then make sure to start them in the same place. 
+In order to have proper position initialization, this would require setting up 2 physical points in the real world and then doing calibration with respect to those and the internal gravity sensor. However due to time limitations and physical requirements for this, we did not end up implementing this approach and is left as a future possible extension.
+
+### Integration with CUDA Host
+
+On the CUDA Server, we have several virtuall cameras, and associate one with this phone upon connection. This is what we do all the culling and packet creation algorithms with respect to so, in order to make sure this is all up to date, we also make sure to send our absolute position and orientation data back to the Host via the existing websockets. 
+When the CUDA Server receives this, it can then update the position/rotation of the corresponding virtual camera and run the rest of the pipeline as normal.
+
+### Camera Integration 
+
+![](images/webxr-simulation-pipeline.png)
+
+In order to render the camera behind our simulation, we had to use the experimental WebXR/WebGPU integration. After this, we changed the rendering pipeline to no longer start with the WebGPU side, and instead be controlled by the WebXR side.
+This required making sure they have a common references like Device and Renderers. This is initialized with WebXR, and then instead of calling our WebGPU animate every frame, we call the WebXR's.
+
+The new pipeline calculates the latest XR Pose as mentioned in the 6DOF section, render the Camera in the background, render the water overlay ontop, and then call our existing Boids renderer to put the actual simulation in the front.
+
+## Water Overlay
+
+### Limitations
+
+Before getting into the overlay itself, it is worth noting one major limitation we had with this immplementation. 
+Since the WebGPU binding is still experimental, we are unable to access the actual Camera data as a buffer each frame. We are able to render it behind everything but, as it is only made to support WebGL right now, we cannot do any post processing on the camera data itself.
+
+This also prevents us from getting depth information, so we are unable to make proper caustics on the water floor or depth fog on the environment as we original wanted to.
+
+### Water Color Overlay
+
+The first feature we implemented is a basic blue-green tint to the overall render to mimic water. This is done via a full screen semi transparent rectangle.
+In order to make it more realistic, we created a deep and surface water color as well, and then mixed between them as the camera looks up or down, so looking at the floor appears darker than looking straight up. This direction is made sure to be gravity-aligned as well and not based on initial orientation.
+
+### Vignette
+
+The next feature we implemented is Vignette. This adds a peripheral dimming by taking the distance from the screen center to each fragment, and then increasing opacity of the water overlay.
+This is a screen-space effect and not done in 3D space due to limitations mentioned above.
+
+### God Rays
+
+Another feature we added is God Rays. These work by first layering one-dimensional noise to create broad and narrow light rays.
+
+Then, we use the current time to animate the pattern, and integrate it in with camera movement/rotation so it appears to be constant in 3D space.
+
+We also added strength variability, so depending on looking direction the ray appears stronger or weaker.
+
+### Worley Caustics
+
+The final feature we implemented is adding caustics ontop of the water overlay. Due to limitations we were unable to render this ontop of the floor/other surfaces, so this is a screen-space 2D implementation.
+
+This is implemented via Worley noise as a backing, which splits up the view into several grid cells, creates a random point in each cell via noise functions, and then changes the render based on distance to nearest point.
+
+FOr this implementation, we also look at the second nearest point, and use the difference between the 2 to estimate bright cell boundaries (so the greater the distance, the brighter the caustic).
+Next, we added animated feature points, so over time we shift our noise function slightly via sin waves to have the noise move over time. We also added a basic domain warping over the moving caustics so it does not have hard lines.
+
+Lastly, we added an aspect-ratio correction to adjust the pattern for each user's phone screen to prevent weird looking noise on taller or wider phones.
 
 # Networking
 

@@ -1235,11 +1235,12 @@ void Boids::phoneNetworkSendLoop(int phone_idx) {
           std::span<const std::byte>(reinterpret_cast<const std::byte *>(updatePacket), updatePacketBytes),
           std::span<const std::byte>(reinterpret_cast<const std::byte *>(newPacket), newPacketBytes));
       }
-    } else
-#endif
+    }
+#else
     {
       std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
+#endif
 
     sendingLatch->count_down();
   }
