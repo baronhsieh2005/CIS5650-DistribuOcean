@@ -7,8 +7,6 @@ DistrubOcean
   * [LinkedIn](www.linkedin.com/in/VeerKakar), [personal website](https://veerkakar17.github.io/PortfolioWebsite)
 * Tested on: Linux Fedora 44 (Dual Boot from Windows 11 Laptop), Intel Ultra 9 275HX, NVIDIA 5070 laptop
 
-<add your guys's stuff here>
-
 <preview gifs>
 
 # Overview
@@ -42,10 +40,119 @@ Each phone is also responsible for periodically sending back position and rotati
 
 ## How to Run
 
-<ASDF FINISH>
+The steps below run the full AR demo with one Windows host and one Android phone. The host runs the CUDA simulation, while the phone receives and renders its visible fish. Start with one phone, then increase the participant count if needed.
+
+All host commands use **PowerShell** and start from the repository root (the folder containing `CUDA-server`, `webgpu-client`, and `deploy`).
+
+### Requirements
+
+* **Host:** Windows x64, an NVIDIA GPU with a compatible driver, and the [CUDA Toolkit](https://docs.nvidia.com/cuda/cuda%2Dinstallation%2Dguide%2Dmicrosoft%2Dwindows/), including CCCL and Visual Studio integration. Our Windows setup used CUDA 13.3 and Visual Studio 2022 / MSVC 19.44.
+* **Build tools:** Visual Studio 2022 with **Desktop development with C++**, a Windows SDK, CMake 3.24 or newer, and [vcpkg](https://learn.microsoft.com/en%2Dus/vcpkg/get_started/get%2Dstarted). The Windows graphics dependencies are already included in the repository.
+* **Web tools:** [Node.js](https://nodejs.org/en/download) 22.12 or newer and [Caddy 2](https://caddyserver.com/docs/install), with `npm.cmd` and `caddy` available in the terminal.
+* **Phone:** An [ARCore compatible Android phone](https://developers.google.com/ar/devices) with Google Play Services for AR and Chrome supporting the WebXR/WebGPU binding. We used Pixel 4a / Pixel 9 devices with Chrome 147 or newer and the flags listed below.
+* **Network:** The host and phone must be able to reach each other on the same local network. A network with device isolation enabled will block the demo even if both devices have internet access.
+
+### 1. Build the project
+
+Open **Developer PowerShell for Visual Studio 2022** at the repository root. Enter the location of your vcpkg installation when prompted, then install the networking dependency and build both parts:
+
+```powershell
+$env:VCPKG_ROOT = Read-Host "Path to your vcpkg folder"
+& "$env:VCPKG_ROOT\vcpkg.exe" install boost-beast:x64-windows
+cmake -S CUDA-server -B build/host -G "Visual Studio 17 2022" -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" "-DCMAKE_PREFIX_PATH=$env:CUDA_PATH" -DVCPKG_TARGET_TRIPLET=x64-windows -DDISTRIBUOCEAN_ENABLE_NETWORK=ON
+cmake --build build/host --config Release --parallel
+npm.cmd --prefix webgpu-client ci
+npm.cmd --prefix webgpu-client run build
+```
+
+Wait for both builds to finish successfully before continuing. The host executable is written to `build/host/bin/Release/cis5650_boids.exe`, and the browser files are written to `webgpu-client/dist`.
+
+The networking option must be enabled because it defaults to off in [CMakeLists.txt](CUDA%2Dserver/CMakeLists.txt). If CMake cannot find CCCL, add `"-DCCCL_DIR=$env:CUDA_PATH/lib/cmake/cccl"` to the configure command (or use the directory containing your installed `cccl-config.cmake`).
+
+### 2. Start the host and website
+
+Keep the following **two terminals** running for the demo. Open each one at the repository root.
+
+**Terminal 1: CUDA host**
+
+```powershell
+Push-Location CUDA-server
+try {
+    & ..\build\host\bin\Release\cis5650_boids.exe --network-auto-start 1 8765
+}
+finally {
+    Pop-Location
+}
+```
+
+Running from `CUDA-server` lets the host find its shader files. The command requests **one phone** and uses backend port **8765**. A message beginning with `Listening on 127.0.0.1:8765` means it is waiting for the phone to become ready.
+
+**Terminal 2: HTTPS website**
+
+Run `ipconfig` and use the IPv4 address of the host's active network adapter when prompted:
+
+```powershell
+ipconfig
+$env:DISTRIBUOCEAN_SITE = Read-Host "Host IPv4 address shown by ipconfig"
+$env:DISTRIBUOCEAN_BIND = "0.0.0.0"
+$env:DISTRIBUOCEAN_BACKEND_PORT = "8765"
+caddy run --config deploy/Caddyfile --adapter caddyfile
+```
+
+Caddy serves the built website on port **8443** and forwards `/ws` to the CUDA host. Allow Caddy through Windows Firewall on the network used for the demo so the phone can reach TCP port 8443. The configuration is in [deploy/Caddyfile](deploy/Caddyfile).
+
+### 3. Prepare the phone
+
+This setup is only needed once per phone / host certificate.
+
+**Enable the XR features.** Open the following addresses in Chrome, set both flags to **Enabled**, and relaunch Chrome:
+
+* `chrome://flags/#webxr-projection-layers` (WebXR Layers / WebXR Projection Layers)
+* `chrome://flags/#webxr-webgpu-binding` (WebXR/WebGPU Binding)
+
+**Trust the host's certificate.** Caddy creates a local certificate authority when it first starts. With the default Windows [data directory](https://caddyserver.com/docs/conventions#data%2Ddirectory), its public root certificate is:
+
+`%APPDATA%\Caddy\pki\authorities\distribuocean-demo\root.crt`
+
+Copy that `root.crt` file to the phone (for example, through USB). In Android Settings, search for **Install a certificate**, choose **CA certificate**, and import the file. The website should then open without a certificate warning, which is required for the AR session.
+
+### 4. Connect and run
+
+1. On the phone, open `https://HOST_IP:8443/network/`, replacing `HOST_IP` with the address entered in Terminal 2.
+2. Leave **Host WebSocket URL** at its automatically filled value, `wss://HOST_IP:8443/ws`.
+3. Tap **Connect** and grant the requested AR / camera permissions.
+4. Once the phone is ready, the host prints `Streaming started` and the fish appear in AR. Move the phone to change the viewpoint.
+
+For another run after a disconnection, restart the CUDA host and reload every participating phone. Caddy can keep running. If the host's network address changes, restart Caddy with the new address and use that address in the phone's URL.
 
 ### Configuration Options
-<ASDF FINISH>
+
+**Number of phones.** In `--network-auto-start 1 8765`, replace `1` with the number of participating phones. Every phone opens the same page and presses **Connect**. Streaming starts only after all requested phones are ready, so use `1` for the first run.
+
+**Client options.** Add these to the phone's URL, then reload the page for a new session:
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `meshLod` | `welded` | Mesh quality: `reference`, `welded`, `medium`, or `low`. Lower levels reduce the triangle count. |
+| `interpolate` | `1` | Set to `0` to disable interpolation between network updates. |
+| `swim` | `1` | Set to `0` to disable the procedural tail motion. |
+
+For example, `https://HOST_IP:8443/network/?meshLod=medium&swim=0` uses the medium meshes with tail motion disabled. Restart the host before reconnecting, since the stream requires a fresh session.
+
+**Host options.** These are defined in [CUDA-server/src/config.h](CUDA%2Dserver/src/config.h). Changing them requires rebuilding the host with `cmake --build build/host --config Release --parallel` from the repository root.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `N_FOR_VIS` | `200000` | Total number of simulated boids. |
+| `MAX_BOIDS_PER_PHONE` | `20000` | Maximum number of client slots per phone. |
+| `NETWORK_UPDATE_INTERVAL_SECONDS` | `1.0 / 20.0` | Target interval between network updates (20 updates per second). |
+| `SIMULATION_TYPE` | `GRID_SIMULATION` | Choose `GRID_SIMULATION` or `GLINT_SIMULATION`. |
+| `CULLING_TYPE` | `GPIC_CULLING` | Choose `NAIVE_CULLING`, `GPIC_CULLING`, or `GPIC_GLINT_CULLING`. |
+| `CULL_TYPE` | `DIST_VIEW` | Visibility rule: `DIST_VIEW`, `DIST_SPHERE`, or `MIXED`. |
+| `VISUALIZE` | `1` | Set to `0` to disable the host's OpenGL preview. |
+
+The target network update rate is separate from the phone's render FPS. For a lighter demo, reduce `N_FOR_VIS` / `MAX_BOIDS_PER_PHONE` on the host or select `meshLod=medium` / `low` on the phone.
+
 
 ## Feasibility Probe
 
@@ -478,6 +585,299 @@ This visualization is implemented through a very simple OpenGL interop. The reas
 
 # WebGPU Client
 
+## Design Goal
+
+For the WebGPU side, the main idea is to reconstruct the boids selected by the host and render them from the phone's current viewpoint, with interpolation filling in the movement between network updates. The CUDA side already handles the simulation/culling described above, so the work here starts with the update and new boid arrays that arrive on the phone.
+
+The design we went with separates this into 3 parts. [NetworkBoidState](webgpu%2Dclient/src/renderers/networkBoidState.ts) applies the packet to the decoder's state, [NetworkStage](webgpu%2Dclient/src/stage/networkStage.ts) keeps a completed copy available for rendering, and [NetworkBoidRenderer](webgpu%2Dclient/src/renderers/networkBoidRenderer.ts) draws that copy. This lets us keep the state being changed by an incoming packet separate from the state currently being shown (the positions, active flags, camera information, and interpolation timing all need to belong to the same completed update).
+
+The overall flow is `receive packet -> validate / stage records -> decode on GPU -> check completion -> publish state -> interpolate / render`. The following sections go through what we store for these steps and how it changes as packets arrive.
+
+## Decoder State and Buffers
+
+To start, each client slot has a `NetworkBoidState` containing 2 vectors:
+
+* `positionAndActive`: The first 3 floats store the position, and the fourth stores whether the slot is active. A value of zero means there is no fish in that slot, while one means it has a valid initialized position.
+* `orientationQuat`: The 4 floats storing the fish's quaternion. A zero quaternion means we do not have a reliable heading yet, in which case rendering uses the fallback described in the orientation section.
+
+This gives us 32 bytes per slot. The network layout is separate from the local simulation's position/velocity layout, so the network renderer reads the second vector as a cached rotation rather than as a velocity.
+
+The relevant GPU buffers owned by `NetworkBoidState` are as follows, with the names in parentheses showing what the compute shader calls them:
+
+* `previousStateBuffer` (`previousState`): The decoder state from before the current packet, which provides the earlier positions/orientations for interpolation.
+* `nextStateBuffer` (`nextState`): The state being updated by the current packet.
+* `newBoidMapBuffer` (`newBoidMap`): One flag per slot, recording whether that slot received an absolute initialization in this packet.
+* `updatePacketBuffer` (`packedUpdates`): The current packet's update records after staging them into the GPU layout.
+* `newPacketBuffer` (`packedNewBoids`): The staged absolute initialization records.
+* `packetUniformBuffer` (`packet`): The record counts, capacity, sequence, and camera information associated with this packet.
+* `decodeStatusBuffer` (`decodeStatus`): Whether the shader accepted every record in the packet.
+* `decodeStatusReadback`: A separate buffer that receives the decoder status so the CPU can check it after submission.
+
+There are also a few counts that we keep separate throughout the pipeline:
+
+* `slotCapacity`: The maximum number of allocated client slots.
+* `updateCount`: The number of update records in this packet, which also defines how far into the slot buffer this packet needs to go.
+* `newCount`: The number of absolute initialization records. A new record's index in this array is separate from the destination slot stored inside it.
+* `drawBound`: The accepted update prefix length that is later passed to rendering.
+
+For example, we can allocate 20,000 slots while receiving a smaller prefix, and that prefix can still contain empty slots, so we keep capacity, prefix length, and active fish separate (allocating or requesting a slot does not mean it contains a visible fish).
+
+The buffer ownership is in [NetworkBoidState](webgpu%2Dclient/src/renderers/networkBoidState.ts), with the shader bindings and state operations in [parse_packet_compute.wgsl](webgpu%2Dclient/src/shaders/parse_packet_compute.wgsl).
+
+## Preparing and Validating a Packet
+
+### Staging the Records
+
+The network records keep the six byte format described in the CUDA section. For GPU access, we stage each record into 2 unsigned 32 bit words, which allows the shader to directly index an `array<vec2<u32>>` instead of reconstructing arbitrary byte addresses.
+
+The CPU arrays used for this are:
+
+* `updateUploadWords`: Reused storage for staging the update records.
+* `newUploadWords`: Reused storage for staging the new boid records.
+* `newDestinations`: A byte array used to remember which slots have already been claimed by a new record in this packet.
+
+For each record, `stageGpuRecords()` puts the first 4 bytes into the first word and the remaining 2 bytes into the lower half of the second word. The upper half of that second word stores an index tag, formed from `GPU_RECORD_TAG_BIT` and the record's index.
+
+This tag is checked again by `validNetworkRecordIdentity()` in the shader. For updates, the record index is also the slot being updated. For new records, it identifies the record being loaded, while the destination slot is read separately from that record (these do not have to be the same number).
+
+Each staged record therefore takes eight bytes on the upload path, while the network still sends six bytes. The arrays are allocated once and reused, and the uploaded view only covers the records in the current packet. `pendingSequence` prevents another compute operation from reusing this storage while validation is still pending. The staging and checks are in [NetworkBoidState](webgpu%2Dclient/src/renderers/networkBoidState.ts) and [the packet shader](webgpu%2Dclient/src/shaders/parse_packet_compute.wgsl).
+
+### Checking the Destinations
+
+Before changing camera data or writing GPU buffers, `NetworkBoidState.compute()` checks the sequence, payload lengths, record counts, capacity, and camera values. The destination and free marker checks below use the staged data that will actually be uploaded, so those checks and the upload refer to the same record contents.
+
+For the new boid destinations, we first clear `newDestinations`, then walk through the records in the following way:
+
+1. Read the destination slot from the record and check that it is inside `updateCount`.
+2. If `newDestinations[slot]` is already set, reject the packet because another new record has claimed that slot.
+3. Otherwise, set that entry and check the update record at the same destination.
+4. Require that update record to contain a free marker, so the update pass will clear the slot before the new boid pass initializes it.
+
+This prevents 2 invocations from trying to initialize the same slot, and also makes the intended replacement order explicit (a new fish should not depend on whatever state happens to remain from the old occupant).
+
+If a check fails, we reject the packet before applying it. The CPU does this validation/staging work, while reconstructing the actual world positions still happens on the GPU. The checks are in [NetworkBoidState.compute()](webgpu%2Dclient/src/renderers/networkBoidState.ts).
+
+## Applying the Packet
+
+After validation, we run `copyNextToPrevious`, `applyUpdates`, and `applyNewBoids` as 3 ordered compute passes. Each uses workgroups of 256 threads, with the first pass covering `slotCapacity`, the update pass covering `updateCount`, and the new boid pass covering `newCount`.
+
+### Copying the Previous State
+
+For each slot, `copyNextToPrevious` first copies its current `nextState` entry into `previousState`. This preserves the position/orientation that existed before applying the new packet.
+
+After copying, if the slot is outside the incoming update prefix, we clear its current state and new flag. This is why the pass still covers the full capacity, since a smaller packet needs to remove the old tail as well.
+
+### Updating Existing Slots
+
+For each slot inside `updateCount`, `applyUpdates` first checks the staged record's index tag. If it does not match, the slot is cleared and the rejection is recorded.
+
+For a valid record, we save the old `newBoidMap[slot]` into `wasNew`, then clear that map entry. Saving it first lets the orientation logic know whether this is the first update following an absolute initialization, while clearing it makes room for the new boid pass to record this packet's initializations.
+
+The position update then considers the following cases:
+
+* **Case 1: the record is a free marker.** Clear the current position/active flag, quaternion, and new flag, then stop processing that slot.
+* **Case 2: the record contains a delta, but the slot is inactive.** Clear the slot and record a rejection. Even a zero delta cannot create an initialized position.
+* **Case 3: the existing position or resulting position is invalid.** Clear the slot and record a rejection, since later deltas would otherwise keep using that invalid position.
+* **Case 4: the slot is active and the position update is valid.** Add the decoded delta to the existing position and retain the active flag, then consider whether this delta should also change orientation.
+
+`clearNetworkSlot()` only clears the current state and new flag, so the previous state remains available in its own buffer. Whether that previous entry can be used for interpolation is decided later using the active/new flags.
+
+### Initializing New Slots
+
+The last pass, `applyNewBoids`, works over the absolute initialization records. For each one, we read its destination, verify the record tag, and check that the destination is inside both capacity and the update prefix.
+
+The next steps are:
+
+1. Clear the destination's current state, so a failed replacement cannot keep an old occupant active.
+2. Check the camera information attached to this packet.
+3. Reconstruct the absolute position, checking any required direction and the resulting position along the way.
+4. If reconstruction succeeds, write the position with an active flag of one and set `newBoidMap[slot]` to one.
+
+This final step is the only operation that activates an empty slot. The quaternion remains unknown until we receive a useful movement sample, but the position is already valid and can be rendered immediately.
+
+If reconstruction fails, the slot stays inactive and the shader records the error. A position at the world origin is still allowed when it was initialized correctly, so we do not use zero coordinates themselves to decide whether a fish is valid.
+
+Keeping new initialization after the update pass allows clearing/replacing a slot in the same packet without the old update overwriting the new position. The 3 passes and their cases are implemented in [parse_packet_compute.wgsl](webgpu%2Dclient/src/shaders/parse_packet_compute.wgsl).
+
+### Accepting the GPU Result
+
+After submission, `decodeNetworkPacket()` waits for the GPU commands to finish and for `validateDecode()` to check the status. These are separate conditions, since a shader can finish running while rejecting some of the records.
+
+The decoder checks the shader's acceptance result and any WebGPU errors before allowing the completed state to be published.
+
+There are 2 main outcomes:
+
+* No errors: Accept the decoded state and its `drawBound`, allowing the stage to publish it for rendering.
+* An error occurred: Invalidate the session, so the following packets cannot continue from a position we no longer trust.
+
+For a successful packet, only the acceptance result is read back to the CPU, while the boid state stays on the GPU. This completion handling is in [networkDecoder.ts](webgpu%2Dclient/src/renderers/networkDecoder.ts).
+
+## Keeping a Completed State for Rendering
+
+### Presentation Banks
+
+Another issue we need to handle is that the decoder keeps updating its buffers as packets arrive, while rendering still needs positions, camera information, and interpolation timing that belong to the same completed update. The design we went with is to keep 2 separate presentation banks, where one holds the state currently available to rendering and the other is used to prepare the next state.
+
+Here bank 0 is the published state and bank 1 is being prepared. After GPU completion and validation succeed, `published` switches to bank 1 and the next packet uses bank 0 (the roles alternate, without copying one bank into the other).
+
+The relevant buffers and values are as follows:
+
+* `bank.boids`: The bank's own copies of `previousState`, `nextState`, and `newBoidMap`. These have the same roles as the decoder buffers above, but belong to a completed packet used for rendering.
+* `bank.camera`: The camera information associated with this bank's packet.
+* `bank.interpolationBindGroup`: The binding for this bank's previous state and new boid map, along with the shared frame uniform.
+* `published`: The completed bank currently available to rendering. This also stores its bank index, packet `sequence`, `drawBound`, and interpolation `timing`.
+* `decodingSequence`: The packet currently being processed, which is set during decoding and cleared afterward.
+* `packetStatus`: The stage's current state, used to decide whether rendering can access a completed generation or whether the stage has failed/been disposed.
+
+For each packet, we first decide which bank to prepare. If no packet has been published yet, we use bank 0. Otherwise, we use the bank that is not currently referenced by `published` (so preparing the next packet does not replace the state the renderer is still using).
+
+The next step is to decode the packet and copy its results into that selected bank. `NetworkPresentation.copyFrom()` adds copies for the previous state, current state, and new boid map after the compute passes in the same command encoder. Each copy is limited by `drawBound`, with 32 bytes per slot for each state buffer and 4 bytes per slot for the map.
+
+After submission, there are 3 cases to consider:
+
+* **Case 1: decoding is still pending.** Keep the current `published` state available. For the first packet, there is no published state yet, so there are no completed fish to draw.
+* **Case 2: decoding and validation succeed.** Record the new completion timing and replace `published` with the selected bank's data. A zero `drawBound` produces a valid `empty` state; otherwise, the stage becomes `ready`.
+* **Case 3: decoding fails or the stage has been disposed.** Do not publish the new bank. A decode failure marks the stage as failed, while disposal prevents a late completion from making an ended session available again.
+
+While another packet is pending, we use `decodingSequence` to track it without replacing the previous `ready` / `empty` status. This is what lets rendering continue during that work, while a failed decode still stops the stage from being treated as usable.
+
+At the start of a frame, `prepareFrame()` reads `published` once and uses that same state for all XR views. Encoding/submission then happen synchronously, so we do not hold onto a bank across an `await` while another packet could start reusing it. GPU queue order ensures that already submitted draws read the bank before later copies overwrite it.
+
+The 2 banks' state/map buffers use 2,720,000 bytes at 20,000 slots, with the decoder, camera buffers, and frame uniform using additional space. The copies stay on the GPU and only cover the required prefix. Bank selection/publication are handled by [NetworkStage](webgpu%2Dclient/src/stage/networkStage.ts), with the copies in [NetworkPresentation](webgpu%2Dclient/src/renderers/networkPresentation.ts).
+
+### Drawing the Required Slot Prefix
+
+The published `drawBound` tells the renderer how far into the slot buffer it should read. For example, a bound of 12,000 requests slots 0 through 11,999, while slots above that range are excluded from the draw.
+
+There can still be inactive entries inside this range, so the vertex shader checks `positionAndActive.w` before producing visible geometry. The presentation copies use the same bound, which keeps the draw from reading a tail that was not copied for this generation.
+
+If the prefix shrinks, the decoder's full capacity maintenance clears the old tail. If it later grows, the presentation copy includes that larger prefix again before it is published. A zero bound is a valid empty update and requires no state/map copies.
+
+This reduces work when the packet uses less than the full capacity, but the bound still describes requested slots rather than an exact visible fish count.
+
+## Interpolating Between Updates
+
+Since rendered frames and network updates happen at different rates, we use the previous/current positions to fill in the movement between completed packets. The timing values used by [NetworkInterpolation](webgpu%2Dclient/src/stage/networkInterpolation.ts) are:
+
+* `completionTime`: When the latest accepted packet finished.
+* `interval`: The time between the latest 2 successful packet completions.
+* `factor`: How far the current frame has progressed through that interval, clamped between zero and one.
+
+When a packet completes, we calculate the interval from the previous completion and store the new completion time. Each frame then divides the time since that completion by the interval to obtain its factor. If interpolation is disabled, timing is unavailable, or the interval is zero, the factor is one (which also lets the first packet display immediately).
+
+In `interpolateNetworkBoid()`, the cases are handled in this order:
+
+* **Case 1: the current slot is inactive.** Return the inactive current state, which the renderer excludes.
+* **Case 2: the factor is one.** Use the current position/orientation directly.
+* **Case 3: the previous slot was inactive.** Use the current state, since there is no previous fish to interpolate from.
+* **Case 4: `newBoidMap[slot]` is set.** Use the initialized current state, since the previous entry may belong to a different occupant.
+* **Case 5: the slot remained active and was not replaced.** Blend previous/current positions using the factor and interpolate their orientations.
+
+Cases 3 and 4 are what keep a new fish from travelling along a path that the simulation never produced. Its slot can have an old position in the previous buffer, but that does not mean the position belongs to the fish now occupying it.
+
+For orientation, equivalent quaternion signs are aligned before blending, and the result is normalized afterward. An unknown quaternion is handled separately by the orientation helper, so it does not discard otherwise useful position history.
+
+Once the factor reaches one, we hold the received position instead of predicting additional movement. This adds some presentation delay and a late packet can still cause a pause, but it keeps the interpolation based on completed states and local timing. Interpolation can be disabled with the `interpolate=0` page parameter, and the shader logic is in [network_interpolation.wgsl](webgpu%2Dclient/src/shaders/network_interpolation.wgsl).
+
+## Updating the Fish Orientation
+
+The position stream does not include a full mesh rotation, so we derive a heading from useful position changes and store the result in `orientationQuat`. This lets us update the rotation once per useful boid update and reuse it for all vertices, which avoids rebuilding the same coordinate frame repeatedly while rendering the mesh.
+
+However, not every position correction is a useful direction measurement. The values used to decide this are:
+
+* `wasNew`: The saved new flag from the preceding packet, indicating that this is the first update after absolute initialization.
+* `atRail`: Whether any delta component is at an endpoint of the signed 16 bit range.
+* `deadband`: The small movement threshold, calculated from `NETWORK_HEADING_DEADBAND_STEPS` and the position delta scale.
+* `orientationQuat`: The current cached rotation, or an unknown rotation if a useful heading has not been established yet.
+
+The position update is applied first. After that, we keep the existing orientation if `wasNew` is set, if `atRail` is true, or if the delta's squared length does not exceed the squared deadband. This means an initialization correction or a very small quantized movement can still move the fish to the correct position without also turning it.
+
+If the sample passes those checks, `transportNetworkOrientation()` handles 2 cases:
+
+* **Unknown orientation:** Align the model's local +Z forward axis with movement, then use world +Z as the scene up direction to establish its dorsal direction. If those directions are nearly parallel, use a fallback axis so the calculation does not depend on an almost zero cross product.
+* **Existing orientation:** Rotate the previous forward direction toward the new heading using a shortest swing, with the previous rotation as the starting point so the roll stays continuous. A near reversal is handled through the previous body side axis in 2 swings, then the result is normalized and its sign aligned with the previous quaternion.
+
+Until there is a reliable heading, `networkRenderOrientation()` supplies a deterministic fallback for drawing. This only rotates the mesh around its current center, and does not write a new position or artificial movement into the decoder state.
+
+The heading checks are in [applyUpdates()](webgpu%2Dclient/src/shaders/parse_packet_compute.wgsl), with construction/transport/interpolation in [network_orientation.wgsl](webgpu%2Dclient/src/shaders/network_orientation.wgsl).
+
+## Rendering the Fish Meshes
+
+### Preparing Shared Geometry
+
+For the assets, we prepare indexed geometry ahead of time containing positions, normals, and vertex colors. Preparation applies the source transforms, centers each mesh, and gives the fish the same local convention, with +Z toward the nose and +Y toward the dorsal side.
+
+This makes the orientation and swimming code reusable across species. Each mesh is normalized to 2.6 model units in length, then the geometry scale of 0.25 is applied once while rendering, giving 0.65 simulation units before XR conversion (the size of the mesh and the physical scale of the simulation remain separate settings).
+
+The static vertices/indices are uploaded once and shared between instances, while each instance reads its position/active flag and quaternion from the completed presentation state. Material colors are included in the vertices, so differently colored parts can share a draw without separate material draws for every part.
+
+The live shader currently uses those colors without lighting, although normals remain part of the vertex layout.
+
+Color handling also depends on the attachment format. For `rgba8unorm` / `bgra8unorm`, we convert the prepared linear colors into display encoded colors during upload. Attachments that perform their own sRGB conversion and floating point XR targets receive linear colors, so the unlit path avoids repeating this conversion for each vertex or fragment.
+
+The setup is in [NetworkBoidGeometry](webgpu%2Dclient/src/renderers/networkBoidGeometry.ts) and [NetworkBoidRenderer](webgpu%2Dclient/src/renderers/networkBoidRenderer.ts), with the source/adaptation details in the [asset attribution](webgpu%2Dclient/src/assets/clown/ATTRIBUTION.md).
+
+### Geometry Quality
+
+The prepared quality levels are `reference`, `welded`, `medium`, and `low`. Reference keeps the prepared source geometry, while welding shares vertices with identical positions/colors. For Dory, this reduces 1,400 vertices to 464 while keeping all 702 triangles.
+
+Medium and low additionally simplify triangles offline, with Dory using 198 and 118 triangles respectively. The other species have different budgets because their important features do not simplify equally well (the Brown Fish's red fin and the Clown Fish's stripe boundaries needed more conservative handling).
+
+Each level retains the same pivot, bounds, and scale, so selecting another level does not intentionally move or resize the fish. [fishGeometry.ts](webgpu%2Dclient/src/assets/fishGeometry.ts) captures the `meshLod` setting when the page loads, using `welded` by default. This remains a fixed choice for the session, while automatic switching based on distance is separate work. The preparation settings are recorded with the [asset tools](webgpu%2Dclient/tools/fish%2Dpack/README.md).
+
+### Drawing Multiple Species
+
+For the mixed renderer, we assign species using the original client slot modulo 4:
+
+* Remainder 0: Dory, using slots 0, 4, 8, and so on.
+* Remainder 1: Brown Fish, using slots 1, 5, 9, and so on.
+* Remainder 2: Clown Fish, using slots 2, 6, 10, and so on.
+* Remainder 3: Tuna, using slots 3, 7, 11, and so on.
+
+This lets each species draw read every fourth state from the same buffer, instead of copying the boids into separate species lists every frame. The relevant values in `NetworkBoidRenderer` are:
+
+* `meshes`: The prepared geometry/pipeline entries, one for each species.
+* `slotStep`: The distance between slots used by one draw, which is 4 for the mixed renderer and 1 for the single geometry path.
+* `slotOffset`: The species remainder, from 0 through 3.
+* `count`: The completed `drawBound` passed into `drawBoids()`.
+* `instances`: How many slots this species has inside that prefix.
+
+For each species, we first check whether `slotOffset` is already outside `count`. If it is, we skip that species before binding its buffer offset. Otherwise, we subtract the offset from the prefix length, divide by `slotStep`, and round up to get `instances`.
+
+The draw binds the state buffer at 32 bytes times `slotOffset`, with an instance stride of 32 bytes times `slotStep`. For 4 species, that is a 128 byte stride, and each draw uses its own mesh's actual index count.
+
+Inside the vertex shader, `instance_index` starts at zero for each draw. We multiply it by `NETWORK_SLOT_STEP` and add `NETWORK_SLOT_OFFSET` to recover the original packet slot, then use that slot for previous state, the new boid map, and swimming phase.
+
+All 4 draws together cover the requested prefix once, including its inactive holes, so the instance work is not multiplied by 4. Species remains stable while a client slot is retained, but a later slot assignment or another phone can display the same simulated boid differently because the packet does not carry a global species identity.
+
+The draws are in [NetworkBoidRenderer](webgpu%2Dclient/src/renderers/networkBoidRenderer.ts), with the slot mapping in [network_boid_render.wgsl](webgpu%2Dclient/src/shaders/network_boid_render.wgsl).
+
+### Procedural Swimming
+
+The meshes are prepared as static geometry, so swimming adds a small sideways travelling wave in local space. We keep its clock separate from packet completion, since otherwise the tail motion would depend on when network updates happened to arrive.
+
+The existing 16 byte frame uniform is used as follows:
+
+* `interpolation.x`: The position/orientation interpolation factor.
+* `interpolation.y`: The current bounded swimming phase.
+* `interpolation.z`: The applied amplitude, set to zero when swimming is disabled.
+* `interpolation.w`: Reserved, kept at zero.
+
+`swimmingOrigin` is set during the first frame uniform update. For following frames, `networkSwimmingPhase()` computes elapsed time and reduces it to a phase within one cycle before uploading it, so packet completion and reaching the interpolation endpoint do not reset the animation. All views/species in one frame use this same clock sample.
+
+For each vertex, the shader handles the following cases:
+
+1. The fish is inactive: Exclude it before deformation.
+2. Amplitude is zero: Keep the original local position.
+3. The vertex is at or ahead of `NETWORK_SWIM_START_Z`: Keep its original position, which leaves the head fixed.
+4. Otherwise: Calculate a clamped tail factor `u`, combine frame phase with progression along the body and a phase derived from the original slot, then offset local X by the resulting wave.
+
+The displacement grows with `u` squared, so movement increases toward the tail. Using the original slot for the individual phase keeps the fish from all swimming in synchrony without storing another animation value for every fish.
+
+After deformation, we apply the geometry scale, quaternion rotation, world translation, and camera projection in that order. Swimming changes the displayed mesh without changing the decoded positions or presentation buffers, and it adds vertex shader work without another compute pass or network message.
+
+The live page enables swimming by default, and `swim=0` disables it. Timing is handled by [networkSwimming.ts](webgpu%2Dclient/src/stage/networkSwimming.ts) and [NetworkInterpolation](webgpu%2Dclient/src/stage/networkInterpolation.ts), with deformation in [network_swimming.wgsl](webgpu%2Dclient/src/shaders/network_swimming.wgsl).
+
 ## AR Integration (WebXR)
 
 In order to add the AR integration, we went with the WebXR library. This supports an experimental WebXR/WebGPU binding and allows us to start an immersive AR session for Android Chrome.
@@ -549,6 +949,142 @@ Next, we added animated feature points, so over time we shift our noise function
 Lastly, we added an aspect-ratio correction to adjust the pattern for each user's phone screen to prevent weird looking noise on taller or wider phones.
 
 # Networking
+
+## Design Goal
+
+For the networking side, the main thing we need is to move the CUDA server's results onto each phone while keeping track of how far that phone has actually processed them. Since most updates contain changes to an existing position, we also need to keep those updates in order (receiving a later packet is only useful if the state it builds on is already correct).
+
+The CUDA section describes how the update/new boid arrays are created, so this section starts when those arrays are ready to be sent. The overall flow is `CUDA packet buffers -> host queue -> socket queue -> client decoding -> completed state -> ACK`, with separate state for each step so we can tell the difference between producing a packet, sending it, and finishing it on the phone.
+
+## Connecting the Host and Browser
+
+The current transport uses Boost.Beast / Boost.Asio on the C++ host and the browser's WebSocket API on the phone. Reads/writes run asynchronously on the network event loop, which allows the packet creation thread to hand off its results while socket communication continues separately.
+
+For deployment, Caddy serves the built page over HTTPS and forwards the secure WebSocket endpoint to the C++ listener on loopback. This gives the page/socket a matching secure origin while keeping the host listener local to the machine (the phone still needs to trust the certificate used by that endpoint). The transport is in [webSocketServer.cpp](CUDA%2Dserver/src/network/webSocketServer.cpp), with the forwarding configuration in [Caddyfile](deploy/Caddyfile).
+
+## Moving Packets Between the Host and Socket Queues
+
+Another detail we need to account for is that the CUDA packet buffers are reused, while a socket write can continue after the sending function returns. The design we went with is to copy each completed packet into an owning message first, then move that message through the queues until the socket finishes using it.
+
+The relevant state is as follows:
+
+* `pending`: One `PendingPacket` entry for each configured phone, containing its host queue, counters, and whether that stream is still active.
+* `messages`: The queue inside each `PendingPacket`, holding serialized messages that still need to be handed to the socket.
+* `scheduled`: Whether a call to `drain()` has already been scheduled for this camera, which prevents every packet arrival from posting another drain for the same pending work.
+* `outgoingMessages`: The socket session's own queue. Its front message stays in memory while the asynchronous write reads it.
+
+First, `serializeNetworkPacket()` copies the header/payloads into a `std::vector<std::byte>`. `enqueue()` then moves that vector into the camera's `messages` queue and schedules `drain()` if needed. The queue and counters are protected by `pendingLock`, since the packet producer and network event loop can access them from different threads.
+
+When `drain()` runs, it swaps the pending messages into a local queue while holding the lock, then releases the lock before handing those messages to the transport. This lets the producer keep adding later packets without holding the lock for the whole socket handoff.
+
+The socket handles its own queue in the following way:
+
+1. If `outgoingMessages` was empty, adding a message also starts `writeNext()`.
+2. If a write is already in progress, the new message waits behind the current front entry.
+3. After a successful write, the callback removes the front entry and starts the next one if the queue is still nonempty.
+4. If the write fails, the connection is closed instead of continuing with the remaining messages.
+
+The important part is that the front vector is only removed after the write callback runs, so its bytes remain valid for as long as the socket needs them. Once serialization has made that owning copy, the packet worker can release the reusable CUDA host buffers, even though the socket write and phone's ACK may happen later. This extends the synchronization described in the CUDA section without making the packet worker wait for the phone to finish decoding. The implementation is in [networkHost.cpp](CUDA%2Dserver/src/network/networkHost.cpp) and [webSocketServer.cpp](CUDA%2Dserver/src/network/webSocketServer.cpp).
+
+## Packaging One Complete Update
+
+Each simulation update is sent as one binary message, consisting of a 92 byte header followed by the update payload and new boid payload. The header stores the following information:
+
+* `sequence`: Which simulation packet this is within the session.
+* Update payload length: The number of bytes taken by the update array.
+* New boid payload length: The number of bytes taken by the initialization array.
+* `camera.position`: The position of the camera associated with this packet.
+* `camera.inverseProjView`: The matrix used to reconstruct positions encoded relative to that camera.
+* `camera.maxDepth`: The depth scale required by the new boid records.
+
+These are written in that order using explicit little endian values, then both payloads are appended. Keeping them together means the decoder receives the update array, initialization array, and camera information from the same packet (a phone moving after the packet was created should not change how its encoded positions are interpreted).
+
+On receipt, the browser checks the total message length, record alignment, and assigned slot capacity before passing anything to the decoder. It exposes the two payloads as views into the received `ArrayBuffer`, so separating them does not require another copy, although the GPU staging described earlier still does. This framing is implemented in [packetWire.cpp](CUDA%2Dserver/src/network/packetWire.cpp) and [packetWire.ts](webgpu%2Dclient/src/network/packetWire.ts).
+
+## Session Startup
+
+A connected socket does not immediately mean the phone can process packet zero, since it may still be creating the GPU buffers and rendering pipelines. Because of this, we keep a startup state for each participant and only begin the stream after all assigned phones have finished that initialization.
+
+The host's relevant session state is:
+
+* `participants`: The configured set of phone entries, with the array index also identifying the assigned camera.
+* `clientId`: The connection currently occupying a participant entry.
+* `ready`: Whether that participant has completed initialization and sent `READY`.
+* `phase`: Whether the session is `Collecting`, `Starting`, `Streaming`, or `Failed`.
+
+During `Collecting`, a new connection receives a free participant entry and an assignment containing its camera index, slot capacity, and expected participant count. The client then creates its decoder/state/rendering resources through `onAssignment()`, waits for that work to finish, and sends `READY` if the connection is still open.
+
+The host's `allReady()` checks that every participant has both a `clientId` and a set `ready` flag. Once this is true, `tryStart()` enters `Starting`, queues `START` for each participant, and changes to `Streaming` only after those sends are accepted and the participants are still present.
+
+The other cases are handled as follows:
+
+* A participant leaves during collection: Clear its entry so another connection can take that assignment.
+* A connection arrives after collection has ended: Reject it, since it does not have the starting state of the running stream.
+* Sending `START` fails: Enter `Failed` and disconnect the participants instead of allowing only part of the group to start.
+* Client initialization finishes after its connection closes: Stop without sending a late `READY`.
+
+This barrier covers application/GPU preparation, while acquiring the first tracked XR pose remains a separate step. A failed running stream needs a fresh session, since we do not currently rebuild its previous slot history on reconnect. These rules are in [networkSession.cpp](CUDA%2Dserver/src/network/networkSession.cpp) and [NetworkClient](webgpu%2Dclient/src/network/networkClient.ts).
+
+## Processing Packets and Sending ACKs
+
+After `START`, the browser queues simulation messages and processes them one at a time. The state used by [NetworkClient.processMessages()](webgpu%2Dclient/src/network/networkClient.ts) is as follows:
+
+* `messages`: Received simulation messages waiting to be decoded.
+* `processing`: Whether the processing loop is already running, so receiving another packet does not start a second loop.
+* `nextSequence`: The next sequence that can be accepted, initially zero.
+
+For each queued message, the client first parses it and compares its sequence with `nextSequence`. If they differ, it fails the session instead of skipping ahead (later deltas would otherwise start from a position that is missing an earlier update).
+
+If the sequence matches, the client calls `onPacket()` and waits for decoding, initialization validation, and publication of the completed state described in the WebGPU section. It then checks that the connection is still open, sends the ACK, and increments `nextSequence` before processing the next message.
+
+There are therefore two main completion cases. If processing succeeds and the connection remains open, we acknowledge that packet and continue. If decoding fails or the connection closes during that work, we do not send an ACK afterward. An ACK means the update has become usable client state, while actually displaying it still depends on the separate render loop.
+
+## Tracking Progress and Limiting Pending Work
+
+On the host, we keep three counters inside each `PendingPacket`:
+
+* `submitted`: How many simulation packets have been accepted into the host handoff queue.
+* `sent`: How many have been accepted by the socket layer (this does not mean the asynchronous write has completed).
+* `acknowledged`: How many updates the client has successfully processed and acknowledged.
+
+The number still outstanding is `submitted` minus `acknowledged`. Since sequences start at zero, `submitted` also identifies the next packet sequence the host expects from the producer, and `acknowledged` identifies the next ACK sequence it can accept.
+
+For an incoming producer packet, `enqueue()` considers these cases:
+
+1. The camera is inactive or the session is not streaming: Do not accept another packet for that stream.
+2. Its sequence differs from `submitted`: Reject the packet and stop the affected stream.
+3. Eight packets are already outstanding: Reject the additional packet and stop the affected stream.
+4. Otherwise: Add the message to the queue, increment `submitted`, and schedule the handoff if needed.
+
+Eight outstanding packets are permitted, so the failure happens when another packet would exceed that window. The browser also checks `messages.length` plus one when `processing` is true, which includes the packet removed from the queue but still being decoded.
+
+For an ACK, the host checks that the stream is active, the sequence equals `acknowledged`, and `acknowledged` is still below `sent`. If all three hold, it increments `acknowledged`; otherwise it rejects the ACK. This prevents duplicated/future ACKs from making the queue appear emptier than it really is.
+
+A larger window gives us more room for a temporary slowdown, but it does not increase the phone's sustained processing rate. We also cannot discard a queued delta and continue with the next one, since the next one still depends on the missing change. The current implementation therefore stops an overloaded stream, while adaptive throttling and automatic snapshot recovery remain separate work.
+
+The target packet rate is 20 updates per second, which is separate from render FPS. A phone can draw several interpolated frames from one completed update, and rendering can also delay packet work on the same GPU queue, so the target send interval alone does not tell us whether the phone is keeping up. The limits/counters are in [networkHost.cpp](CUDA%2Dserver/src/network/networkHost.cpp) and [networkClient.ts](webgpu%2Dclient/src/network/networkClient.ts), with pacing in [config.h](CUDA%2Dserver/src/config.h).
+
+## Handling a Position Change That Does Not Fit
+
+One additional case in packet creation is a position change that cannot fit in the delta representation. Boundary wrapping can produce this, since crossing the edge by a small distance places the boid at a very different coordinate on the opposite side.
+
+Before writing a delta, `tryQuantizeNetworkDelta()` divides each component by `networkPositionDeltaScale`, rounds it, and checks that it fits a signed 16 bit value. The packet kernel then handles two cases:
+
+* All components fit: Write the delta, update the host's reconstructed client position, and refresh that slot's epoch to `currentEpoch`.
+* A component does not fit: Set the boid's new initialization flag and return without refreshing the old slot's epoch.
+
+The existing cleanup then sees that the old slot was not retained for this epoch and releases it, while the new boid path makes the boid eligible for another absolute initialization. This uses the slot allocation described in the CUDA section, and the client's new slot rules ensure the replacement starts at its initialized position without interpolating from the old occupant.
+
+This changes how the large movement is transmitted without changing the simulation's wrap behavior. The check and its caller are in [network.cu](CUDA%2Dserver/src/packet_creation/network.cu).
+
+## Camera Feedback and Participant Allocation
+
+While XR tracking is valid, the client sends its absolute position/quaternion at a target interval of 50 milliseconds. The host checks the values, normalizes a usable quaternion, and stores the newest pose in `cameraPoses[cameraIndex]`.
+
+The simulation thread calls `consumeCameraPose()` to copy out that pose and clear the pending entry. If several poses arrive first, the newest replaces the older pending value, which works because each message gives a complete pose (the boid deltas cannot use this same replacement rule). The encoding/handoff are in [sessionWire.ts](webgpu%2Dclient/src/network/sessionWire.ts) and [networkHost.cpp](CUDA%2Dserver/src/network/networkHost.cpp).
+
+We also size live packet resources from the session's configured participant count. This determines the sending workers, semaphores, slot state, packet buffers, and relevant packet processing dimensions, so a host with a hundred virtual cameras does not create a hundred live streams when the session only expects one phone. This count is chosen for the session rather than resized after every connection change, through [main.cpp](CUDA%2Dserver/src/main.cpp) and [network.cu](CUDA%2Dserver/src/packet_creation/network.cu).
+
 
 # Credits
 
