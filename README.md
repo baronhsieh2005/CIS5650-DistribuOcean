@@ -4,11 +4,11 @@ DistrubOcean
 **University of Pennsylvania, CIS 5650: GPU Programming and Architecture Final Project**
 
  Veer Kakar
-  * [LinkedIn](https://www.linkedin.com/in/VeerKakar), [personal website](https://veerkakar17.github.io/PortfolioWebsite)
+  * [LinkedIn](www.linkedin.com/in/VeerKakar), [personal website](https://veerkakar17.github.io/PortfolioWebsite)
 
  Baron Ping-Yeh Hsieh
   * [LinkedIn](https://www.linkedin.com/in/baron-ping-yeh-hsieh-976376290/), [Github](https://github.com/baronhsieh2005)
-* Tested on: Linux Fedora 44 (Dual Boot from Windows 11 Laptop), Intel Ultra 9 275HX, NVIDIA 5070 laptop + Google Chrome 158.0 on Windows 11, AMD Ryzen 9 7940HS w/ Radeon 780M Graphics, 16GB RAM, NVIDIA GeForce RTX 4060 Laptop GPU (Baron)
+* Tested on: Linux Fedora 44 (Dual Boot from Windows 11 Laptop), Intel Ultra 9 275HX, NVIDIA 5070 laptop + Google Chrome 158.0 on Windows 11, AMD Ryzen 9 7940HS w/ Radeon 780M Graphics, 16GB RAM, NVIDIA GeForce RTX 4060 Laptop GPU
 
 ![](images/full-client.gif)
 ![](images/global-glint.gif)
