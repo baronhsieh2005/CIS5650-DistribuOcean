@@ -1,6 +1,11 @@
 export const DEFAULT_BOIDS = 20;
 // Simulation units represented by one meter of physical XR movement.
 export const XR_SIMULATION_UNITS_PER_METER = 10;
+// Network geometry uses model-local +Z forward and +Y dorsal/up.
+// This fixed simulation-space up is not a measurement of XR gravity.
+export const NETWORK_SCENE_UP = [0, 0, 1] as const;
+export const NETWORK_GEOMETRY_SCALE = 0.25;
+export const NETWORK_HEADING_DEADBAND_STEPS = 4;
 export const MAX_BOIDS = 100_000;
 export const MAX_SORT_SIZE = 131_072;
 export const GRID_SIDE = 22;

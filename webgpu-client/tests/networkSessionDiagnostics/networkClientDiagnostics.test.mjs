@@ -7,6 +7,7 @@ import { test } from 'node:test';
 const require = createRequire(import.meta.url);
 const { NetworkClient } = require(resolve('.xr-test/client/network/networkClient.js'));
 const NativeWebSocket = globalThis.WebSocket;
+const pendingPacketLimit = 8;
 
 function deferred() {
     let resolve, reject;
@@ -140,20 +141,20 @@ test('packet diagnostics keep receive, parse, callback completion and ACK distin
     client.close();
 });
 
-test('fifth pending packet records the pre-close queue and still closes without a late ACK', async t => {
+test('window plus one pending packet records the pre-close queue and still closes without a late ACK', async t => {
     const gate = deferred();
     const { client, socket, events, closed } = makeClient(t, { onPacket: () => gate.promise });
     await enterStreaming(socket);
-    for (let sequence = 0; sequence < 5; ++sequence) socket.receive(packet(sequence));
+    for (let sequence = 0; sequence <= pendingPacketLimit; ++sequence) socket.receive(packet(sequence));
     assert.ok(client.closed);
     assert.deepEqual(closed, ['Client pending packet limit reached']);
-    assert.equal(events.filter(event => event.type === 'simulation-received').length, 5);
-    assert.equal(events.filter(event => event.type === 'packet-queued').length, 4);
+    assert.equal(events.filter(event => event.type === 'simulation-received').length, pendingPacketLimit + 1);
+    assert.equal(events.filter(event => event.type === 'packet-queued').length, pendingPacketLimit);
     assert.equal(Math.max(...events.filter(event => event.type === 'packet-queued').map(event =>
-        event.state.queuedPackets + Number(event.state.processingPacket))), 4);
+        event.state.queuedPackets + Number(event.state.processingPacket))), pendingPacketLimit);
     const close = events.find(event => event.type === 'client-close');
     assert.deepEqual(close.state, {
-        phase: 'streaming', queuedPackets: 3, processingPacket: true, processingSequence: 0,
+        phase: 'streaming', queuedPackets: pendingPacketLimit - 1, processingPacket: true, processingSequence: 0,
         nextExpectedSequence: 0, socketReadyState: TestSocket.OPEN, socketBufferedBytes: 0,
     });
     gate.resolve();

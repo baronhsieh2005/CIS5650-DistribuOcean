@@ -58,7 +58,9 @@ export async function decodeNetworkPacket(device: GPUDevice, state: NetworkBoidS
     let completion: Promise<void> = Promise.resolve();
     try {
         drawBound = state.compute(packet, beforeCompute, afterCompute);
-        completion = device.queue.onSubmittedWorkDone();
+        // Initialization is part of packet acceptance. Do not publish or ACK a
+        // generation merely because its GPU commands finished without API errors.
+        completion = Promise.all([device.queue.onSubmittedWorkDone(), state.validateDecode()]).then(() => undefined);
     } catch (error) {
         submissionFailed = true;
         submissionError = error;
@@ -66,10 +68,19 @@ export async function decodeNetworkPacket(device: GPUDevice, state: NetworkBoidS
     // Close this submission's scopes before XR can encode another frame.
     const scopes = [device.popErrorScope(), device.popErrorScope(), device.popErrorScope()];
     const results = await Promise.allSettled([completion, ...scopes]);
-    if (submissionFailed) throw submissionError;
+    if (submissionFailed) {
+        state.invalidate();
+        throw submissionError;
+    }
     for (const result of results) {
-        if (result.status === 'rejected') throw result.reason;
-        if (result.value) throw new Error(`WebGPU: ${result.value.message}`);
+        if (result.status === 'rejected') {
+            state.invalidate();
+            throw result.reason;
+        }
+        if (result.value) {
+            state.invalidate();
+            throw new Error(`WebGPU: ${result.value.message}`);
+        }
     }
     return drawBound;
 }

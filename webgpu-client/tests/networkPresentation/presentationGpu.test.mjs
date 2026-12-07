@@ -1,6 +1,6 @@
 import { NetworkStage } from '../../src/stage/networkStage.ts';
 import { checkedGpuWork } from '../../src/renderers/networkDecoder.ts';
-import { BoidRenderer } from '../../src/renderers/boidRenderer.ts';
+import { NetworkBoidRenderer } from '../../src/renderers/networkBoidRenderer.ts';
 import { packetDecodeComputeSrc } from '../../src/shaders/shaders.ts';
 import { initWebGPU } from '../../src/renderer.ts';
 
@@ -147,7 +147,7 @@ async function runMode(device, context, pixels, readback, enabled) {
         stage = await NetworkStage.create(gate.device, capacity, packetDecodeComputeSrc, enabled);
         assert(!stage.renderable && !stage.presentation, 'Uninitialized bank became drawable');
         await checkedGpuWork(device, async () => {
-            renderer = new BoidRenderer(device, context, canvas, stage.camera, 'rgba8unorm', stage.interpolation);
+            renderer = new NetworkBoidRenderer(device, context, canvas, stage.camera, 'rgba8unorm', stage.interpolation);
         });
         const authoritativeGroup = stage.interpolation.createBindGroup(stage.boids);
         await stage.decode(packet(0, 8, [[0], [0x8003, 0, 255], [7, 64, 128]]));

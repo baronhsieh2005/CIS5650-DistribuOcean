@@ -1,6 +1,6 @@
 import { NetworkStage } from '../../src/stage/networkStage.ts';
 import { checkedGpuWork } from '../../src/renderers/networkDecoder.ts';
-import { BoidRenderer } from '../../src/renderers/boidRenderer.ts';
+import { NetworkBoidRenderer } from '../../src/renderers/networkBoidRenderer.ts';
 import { packetDecodeComputeSrc } from '../../src/shaders/shaders.ts';
 import { initWebGPU } from '../../src/renderer.ts';
 
@@ -83,13 +83,39 @@ function expectLetterbox(bytes) {
     }
 }
 
+function visibleExtent(bytes) {
+    let minX = width, minY = height, maxX = -1, maxY = -1;
+    for (let y = 0; y < height; ++y) {
+        for (let x = 0; x < width; ++x) {
+            if (!drawn(bytes, x, y)) continue;
+            minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+            minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+        }
+    }
+    assert(maxX >= minX && maxY >= minY, 'Expected visible proxy geometry');
+    return [maxX - minX + 1, maxY - minY + 1];
+}
+
+async function orientation(device, stage, readback) {
+    return checkedGpuWork(device, async () => {
+        const encoder = device.createCommandEncoder();
+        encoder.copyBufferToBuffer(stage.boids.nextState, 16, readback, 0, 16);
+        device.queue.submit([encoder.finish()]);
+        await readback.mapAsync(GPUMapMode.READ);
+        try { return new Float32Array(readback.getMappedRange()).slice(0, 4); }
+        finally { readback.unmap(); }
+    });
+}
+
 async function render(device, context, renderer, stage, readback) {
     assert(stage.renderable && stage.camera.ready, 'Stage must be renderable after successful decoding');
     return checkedGpuWork(device, async () => {
+        const generation = stage.presentation;
+        stage.interpolation.update(performance.now(), generation.timing);
         const texture = context.getCurrentTexture();
         const encoder = device.createCommandEncoder({ label: 'network boid render probe' });
-        renderer.draw(encoder, stage.boids.nextState, stage.drawCount, stage.camera.viewport(width, height),
-            stage.camera.bindGroup);
+        renderer.draw(encoder, generation.boids.nextState, generation.drawBound, generation.camera.viewport(width, height),
+            generation.camera.bindGroup, generation.interpolationBindGroup);
         encoder.copyTextureToBuffer({ texture }, { buffer: readback, bytesPerRow }, [width, height]);
         device.queue.submit([encoder.finish()]);
         await readback.mapAsync(GPUMapMode.READ);
@@ -106,18 +132,19 @@ async function run() {
     const context = canvas.getContext('webgpu');
     assert(context, 'WebGPU canvas unavailable');
     let renderer, stage;
-    let readback;
+    let readback, stateReadback;
     try {
         const format = 'rgba8unorm';
         await checkedGpuWork(device, async () => {
             context.configure({ device, format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
                 alphaMode: 'opaque' });
             readback = device.createBuffer({ size: bytesPerRow * height, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+            stateReadback = device.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
         });
-        stage = await NetworkStage.create(device, capacity, packetDecodeComputeSrc);
+        stage = await NetworkStage.create(device, capacity, packetDecodeComputeSrc, false);
         assert(!stage.renderable, 'Stage unexpectedly renderable before first packet');
         await checkedGpuWork(device, async () => {
-            renderer = new BoidRenderer(device, context, canvas, stage.camera, format);
+            renderer = new NetworkBoidRenderer(device, context, canvas, stage.camera, format, stage.interpolation);
         });
         const right = expectedPosition(192, 128);
         const left = expectedPosition(63, 128);
@@ -127,9 +154,11 @@ async function run() {
         expectAt(bytes, right, true, 'Missing active right boid');
         expectAt(bytes, left, true, 'Missing active left boid');
         expectAt(bytes, [0, 0, 0], false, 'Inactive slot produced a phantom boid at the origin');
-        expectAt(bytes, [right[0] + 1.1, right[1], right[2]], true, 'New boid did not use right-facing fallback');
+        expectAt(bytes, [right[0] + 1.1, right[1], right[2]], false, 'Proxy exceeded its scaled geometry bound');
+        assert((await orientation(device, stage, stateReadback)).every(value => value === 0),
+            'New boid invented a measured orientation');
         expectLetterbox(bytes);
-        result.textContent += '\nPASS: decoded active instances, inactive-slot clipping and initial orientation';
+        result.textContent += '\nPASS: decoded active instances, inactive-slot clipping and fixed scene-space fallback';
 
         await stage.decode(packet(1, [[0, 0, 2048]], []));
         const moved = [right[0], right[1], right[2] + 2];
@@ -138,32 +167,53 @@ async function run() {
         expectAt(bytes, right, false, 'Old position still rendered');
         expectAt(bytes, left, false, 'Removed trailing slot still rendered');
         expectAt(bytes, [0, 0, 0], false, 'Removed slot produced phantom geometry');
-        expectAt(bytes, [moved[0], moved[1], moved[2] + 1.1], true, 'Direction did not follow upward delta');
-        expectAt(bytes, [moved[0] + 1.1, moved[1], moved[2]], false, 'Boid did not rotate away from right-facing fallback');
+        assert((await orientation(device, stage, stateReadback)).every(value => value === 0),
+            'First post-initialization correction was interpreted as a heading');
+        const held = visibleExtent(bytes);
+        assert(held[0] > held[1], 'Unknown heading did not hold the scene-space forward fallback');
         expectLetterbox(bytes);
-        result.textContent += '\nPASS: movement direction, trailing removal and host viewport';
+        result.textContent += '\nPASS: position updates, first-correction heading hold, trailing removal and host viewport';
 
-        await stage.decode(packet(2, [], []));
+        await stage.decode(packet(2, [[0, 0, 2048]], []));
+        const headed = [moved[0], moved[1], moved[2] + 2];
+        bytes = await render(device, context, renderer, stage, readback);
+        expectAt(bytes, headed, true, 'Reliable upward motion did not render');
+        const q = await orientation(device, stage, stateReadback);
+        assert(Math.abs(Math.hypot(...q) - 1) < 1e-5, 'Stored heading quaternion was not normalized');
+        const forward = [2 * (q[0] * q[2] + q[3] * q[1]),
+            2 * (q[1] * q[2] - q[3] * q[0]), 1 - 2 * (q[0] * q[0] + q[1] * q[1])];
+        assert(Math.hypot(forward[0], forward[1], forward[2] - 1) < 1e-5,
+            'Reliable decoded motion did not orient local +Z toward scene +Z');
+        const vertical = visibleExtent(bytes);
+        assert(vertical[1] > vertical[0], 'Indexed proxy did not rotate with its cached heading');
+        expectLetterbox(bytes);
+        result.textContent += '\nPASS: reliable heading is cached as a unit quaternion and rotates actual indexed geometry';
+
+        await stage.decode(packet(3, [], []));
         bytes = await render(device, context, renderer, stage, readback);
         for (let y = 0; y < height; ++y) {
             for (let x = 0; x < width; ++x) assert(!drawn(bytes, x, y), 'Empty state produced geometry');
         }
         result.textContent += '\nPASS: empty packet clears all visible instances';
 
-        await stage.decode(packet(3, [free], [[0, 63, 128]]));
+        await stage.decode(packet(4, [free], [[0, 63, 128]]));
         bytes = await render(device, context, renderer, stage, readback);
         expectAt(bytes, left, true, 'Reused slot did not render');
         expectAt(bytes, moved, false, 'Reused slot retained old position');
-        expectAt(bytes, [left[0] + 1.1, left[1], left[2]], true, 'Reused slot did not reset its direction');
+        assert((await orientation(device, stage, stateReadback)).every(value => value === 0),
+            'Reused slot did not clear its old orientation');
+        const reused = visibleExtent(bytes);
+        assert(reused[0] > reused[1], 'Reused slot did not restore the fixed fallback');
         expectAt(bytes, [0, 0, 0], false, 'Unexpected inactive geometry');
         expectLetterbox(bytes);
         result.textContent += '\nPASS: slot reuse and new-boid orientation';
-        result.textContent += '\nAll 4 network renderer GPU test groups passed';
+        result.textContent += '\nAll 5 network renderer GPU test groups passed';
         result.dataset.status = 'passed';
     } finally {
         renderer?.destroy();
         stage?.dispose();
         readback?.destroy();
+        stateReadback?.destroy();
         context.unconfigure();
         device.destroy();
     }

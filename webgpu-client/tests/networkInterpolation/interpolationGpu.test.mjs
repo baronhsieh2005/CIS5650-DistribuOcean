@@ -1,6 +1,6 @@
 import { NetworkStage } from '../../src/stage/networkStage.ts';
 import { checkedGpuWork } from '../../src/renderers/networkDecoder.ts';
-import { BoidRenderer } from '../../src/renderers/boidRenderer.ts';
+import { NetworkBoidRenderer } from '../../src/renderers/networkBoidRenderer.ts';
 import { reconstructNetworkCamera } from '../../src/stage/networkCameraMath.ts';
 import { packetDecodeComputeSrc, networkBoidRenderSrc } from '../../src/shaders/shaders.ts';
 import { initWebGPU } from '../../src/renderer.ts';
@@ -35,6 +35,7 @@ const camera = {
 const radial = 32768;
 const free = [-1, -1, -1];
 const stationary = [0, 0, 0];
+const defaultOrientation = [0.5, 0.5, 0.5, 0.5];
 let passedGroups = 0;
 const authoritativeGroups = new WeakMap();
 
@@ -191,9 +192,9 @@ async function makeProbe(device, stage) {
     });
 }
 
-function expectSample(sample, slot, position, direction, message) {
+function expectSample(sample, slot, position, orientation, message) {
     position.forEach((value, axis) => near(sample.values[slot * 16 + axis], value, `${message}, position ${axis}`));
-    direction.forEach((value, axis) => near(sample.values[slot * 16 + 4 + axis], value, `${message}, direction ${axis}`));
+    orientation.forEach((value, axis) => near(sample.values[slot * 16 + 4 + axis], value, `${message}, orientation ${axis}`));
 }
 
 function expectInactive(sample, slot) {
@@ -253,7 +254,7 @@ async function run() {
         stage = await NetworkStage.create(device, capacity, packetDecodeComputeSrc);
         assert(!stage.renderable, 'Stage unexpectedly renderable before first packet');
         await checkedGpuWork(device, async () => {
-            renderer = new BoidRenderer(device, context, canvas, stage.camera, format, stage.interpolation);
+            renderer = new NetworkBoidRenderer(device, context, canvas, stage.camera, format, stage.interpolation);
         });
         probe = await makeProbe(device, stage);
         const initial = expectedPosition(160, 128);
@@ -266,18 +267,18 @@ async function run() {
         assert(stage.interpolation.factor(performance.now()) === 1, 'First packet invented an earlier interval');
         for (const alpha of [0, 0.5, 1]) {
             const sample = await probe.sample(alpha);
-            expectSample(sample, 0, [...initial, 1], [0, 0, 0, 0], 'View-encoded first position');
-            expectSample(sample, 1, [...polar, 1], [0, 0, 0, 0], 'Polar-encoded first position');
+            expectSample(sample, 0, [...initial, 1], defaultOrientation, 'View-encoded first position');
+            expectSample(sample, 1, [...polar, 1], defaultOrientation, 'Polar-encoded first position');
             assert(sample.words[12] === 1 && sample.words[28] === 1, 'New-slot map missing');
             for (const slot of [2, 4, 5]) expectInactive(sample, slot);
         }
         let bytes = await render(device, context, renderer, stage, pixels, 0);
         expectAt(bytes, initial, true, 'First packet missing');
         expectAt(bytes, other, true, 'Sparse active slot missing');
-        expectAt(bytes, [initial[0] + 1.1, initial[1], initial[2]], true, 'New slot lost right-facing fallback');
+        expectAt(bytes, [initial[0] + 1.1, initial[1], initial[2]], false, 'Proxy exceeded its scaled geometry bound');
         expectAt(bytes, [0, 0, 0], false, 'Inactive slot produced phantom geometry');
         expectLetterbox(bytes);
-        pass('view/polar initialization, first packet, sparse inactive clipping and zero-direction fallback');
+        pass('view/polar initialization, first packet, sparse inactive clipping and fixed scene-space orientation fallback');
 
         await stage.decode(packet(1, [[0, 0, 6144], [2048, 0, 0], free, stationary], []));
         prepareClock(stage);
@@ -285,12 +286,12 @@ async function run() {
         const mapBefore = (await probe.sample(0)).words.filter((_, index) => index % 16 === 12);
         for (const [alpha, expected] of [[0, initial], [0.5, midpoint], [1, current]]) {
             const sample = await probe.sample(alpha);
-            expectSample(sample, 0, [...expected, 1], [0, 0, 1, 0], `View slot alpha ${alpha}`);
-            expectSample(sample, 1, [2 * alpha, polar[1], polar[2], 1], [1, 0, 0, 0], `Polar slot alpha ${alpha}`);
-            expectSample(sample, 3, [...other, 1], [0, 0, 0, 0], 'Stationary slot');
+            expectSample(sample, 0, [...expected, 1], defaultOrientation, `View slot alpha ${alpha}`);
+            expectSample(sample, 1, [2 * alpha, polar[1], polar[2], 1], defaultOrientation, `Polar slot alpha ${alpha}`);
+            expectSample(sample, 3, [...other, 1], defaultOrientation, 'Stationary slot');
             for (const slot of [2, 4, 5]) expectInactive(sample, slot);
         }
-        pass('production WGSL endpoints and midpoint for both encodings; current direction retained');
+        pass('production WGSL endpoints and midpoint for both encodings; unknown rotation does not bypass position interpolation');
 
         for (const [alpha, expected] of [[0, initial], [0.5, midpoint], [1, current]]) {
             bytes = await render(device, context, renderer, stage, pixels, alpha);
@@ -299,11 +300,11 @@ async function run() {
                 if (unused !== expected) expectAt(bytes, unused, false, `Stale or future position at alpha ${alpha}`);
             }
             expectAt(bytes, other, true, 'Stationary slot moved');
-            expectAt(bytes, [expected[0], expected[1], expected[2] + 1.1], true, 'Current upward direction missing');
-            expectAt(bytes, [expected[0] + 1.1, expected[1], expected[2]], false, 'Old orientation used');
+            expectAt(bytes, [expected[0], expected[1], expected[2] + 1.1], false, 'Proxy exceeded its scaled geometry bound');
+            expectAt(bytes, [expected[0] + 1.1, expected[1], expected[2]], false, 'Proxy used the old unscaled triangle');
             expectLetterbox(bytes);
         }
-        pass('actual network vertex pipeline renders alpha 0, 0.5 and 1 with current direction');
+        pass('actual indexed network pipeline renders alpha 0, 0.5 and 1 with the fixed unknown-heading fallback');
 
         await checkedGpuWork(device, async () => {
             const { viewProjection, right, up } = reconstructNetworkCamera(camera);
@@ -342,7 +343,7 @@ async function run() {
         prepareClock(stage);
         for (const alpha of [0, 0.5, 1]) {
             const sample = await probe.sample(alpha);
-            expectSample(sample, 0, [...reused, 1], [0, 0, 0, 0], 'Reused active slot');
+            expectSample(sample, 0, [...reused, 1], defaultOrientation, 'Reused active slot');
             assert(sample.words[12] === 1, 'Active-slot reuse map was not set');
             bytes = await render(device, context, renderer, stage, pixels, alpha);
             expectAt(bytes, reused, true, 'Reused slot did not use current position');
@@ -376,13 +377,13 @@ async function run() {
         for (const alpha of [0, 0.5, 1]) {
             const sample = await probe.sample(alpha);
             assert(sample.words[12] === 0, 'Defensive fixture still marked new');
-            expectSample(sample, 0, [...initial, 1], [0, 0, 0, 0], 'Previous-inactive guard');
+            expectSample(sample, 0, [...initial, 1], defaultOrientation, 'Previous-inactive guard');
         }
         pass('re-entry and isolated previous-inactive guard use the current endpoint');
 
         disabledStage = await NetworkStage.create(device, capacity, packetDecodeComputeSrc, false);
         await checkedGpuWork(device, async () => {
-            disabledRenderer = new BoidRenderer(device, context, canvas, disabledStage.camera, format, disabledStage.interpolation);
+            disabledRenderer = new NetworkBoidRenderer(device, context, canvas, disabledStage.camera, format, disabledStage.interpolation);
         });
         await disabledStage.decode(packet(0, [free], [[0, 160, 128]]));
         await disabledStage.decode(packet(1, [[0, 0, 6144]], []));

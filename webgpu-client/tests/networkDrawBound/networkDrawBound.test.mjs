@@ -19,8 +19,9 @@ setNetworkPacketCallback(packet => { camera = packet.newBoids.header.camera; });
 receiveNetworkMessage(Uint8Array.from(Buffer.from(fixtures[0].wire, 'hex')).buffer, 20000);
 assert.ok(camera);
 
-globalThis.GPUBufferUsage = { UNIFORM: 1, COPY_DST: 2, STORAGE: 4, VERTEX: 8, COPY_SRC: 16 };
+globalThis.GPUBufferUsage = { UNIFORM: 1, COPY_DST: 2, STORAGE: 4, VERTEX: 8, COPY_SRC: 16, MAP_READ: 32 };
 globalThis.GPUShaderStage = { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
+globalThis.GPUMapMode = { READ: 1 };
 
 function deferred() {
     let resolve, reject;
@@ -34,7 +35,21 @@ function makeGpu() {
     let submissions = 0;
     const device = {
         lost: new Promise(() => {}),
-        createBuffer(descriptor) { return { descriptor, destroy() {} }; },
+        createBuffer(descriptor) {
+            return { descriptor, bytes: new Uint8Array(descriptor.size), mapState: 'unmapped',
+                async mapAsync(mode) {
+                    assert.equal(mode, GPUMapMode.READ);
+                    assert.ok(descriptor.usage & GPUBufferUsage.MAP_READ);
+                    assert.equal(this.mapState, 'unmapped');
+                    this.mapState = 'mapped';
+                },
+                getMappedRange(offset = 0, size = descriptor.size - offset) {
+                    assert.equal(this.mapState, 'mapped');
+                    return this.bytes.buffer.slice(offset, offset + size);
+                },
+                unmap() { this.mapState = 'unmapped'; },
+                destroy() { this.mapState = 'unmapped'; } };
+        },
         createBindGroupLayout: descriptor => descriptor,
         createBindGroup: descriptor => descriptor,
         createPipelineLayout: descriptor => descriptor,
@@ -43,16 +58,43 @@ function makeGpu() {
         pushErrorScope(filter) { scopes.push(filter); },
         async popErrorScope() { assert.ok(scopes.length); scopes.pop(); return scopeResults.shift() ?? null; },
         createCommandEncoder() {
+            const commands = [];
             return {
-                beginComputePass: () => ({ setPipeline() {}, setBindGroup() {}, end() {},
-                    dispatchWorkgroups(count) { dispatches.push(count); } }),
-                copyBufferToBuffer() {},
-                finish: () => ({}),
+                beginComputePass(descriptor) {
+                    const command = ['compute', descriptor.label];
+                    commands.push(command);
+                    return { setPipeline() {}, setBindGroup(index, group) { command[2] = group; }, end() {},
+                        dispatchWorkgroups(count) { dispatches.push(count); } };
+                },
+                copyBufferToBuffer(...args) { commands.push(['copy', ...args]); },
+                clearBuffer(buffer, offset = 0, size = buffer.descriptor.size - offset) {
+                    commands.push(['clear', buffer, offset, size]);
+                },
+                finish: () => commands,
             };
         },
         queue: {
-            writeBuffer(...args) { writes.push(args); },
-            submit() { ++submissions; },
+            writeBuffer(...args) {
+                writes.push(args);
+                const [buffer, offset, data] = args;
+                buffer.bytes.set(new Uint8Array(data.buffer ?? data, data.byteOffset ?? 0, data.byteLength), offset);
+            },
+            submit(commandBuffers) {
+                ++submissions;
+                for (const command of commandBuffers.flat()) {
+                    if (command[0] === 'compute' && command[1] === 'copy next packet state to previous state') {
+                        // Model only the layout witness, not shader decoding or position correctness.
+                        const status = command[2].entries.find(entry => entry.binding === 6).resource.buffer;
+                        new Uint32Array(status.bytes.buffer)[15] = 0x494e4932;
+                    } else if (command[0] === 'copy') {
+                        const [, source, sourceOffset, destination, destinationOffset, size] = command;
+                        destination.bytes.set(source.bytes.subarray(sourceOffset, sourceOffset + size), destinationOffset);
+                    } else if (command[0] === 'clear') {
+                        const [, buffer, offset, size] = command;
+                        buffer.bytes.fill(0, offset, offset + size);
+                    }
+                }
+            },
             onSubmittedWorkDone() { const fence = deferred(); fences.push(fence); return fence.promise; },
         },
     };
@@ -97,13 +139,16 @@ test('both new-slot encodings reject out-of-prefix destinations before camera or
     }
 });
 
-test('masked sparse destinations and offset views return the exclusive prefix while maintenance stays capacity-wide', () => {
+test('masked sparse destinations and offset views return the exclusive prefix while maintenance stays capacity-wide', async () => {
     const r = makeDecoder();
     let beforeComputeCalls = 0;
     assert.equal(r.state.compute(packet(0, 257, [0, 0x8100], 5), () => { ++beforeComputeCalls; }), 257);
+    await r.state.validateDecode();
     assert.equal(beforeComputeCalls, 1);
     assert.equal(r.state.compute(packet(1, 2)), 2);
+    await r.state.validateDecode();
     assert.equal(r.state.compute(packet(2, 0)), 0);
+    await r.state.validateDecode();
     assert.equal(r.state.nextState.descriptor.size, 257 * 32);
     assert.equal(r.state.previousState.descriptor.size, 257 * 32);
     assert.deepEqual(r.dispatches, [2, 2, 1, 2, 1, 0, 2, 0, 0]);
@@ -115,6 +160,15 @@ test('a camera callback failure is propagated without uploading or submitting a 
     assert.throws(() => r.state.compute(packet(0, 1, [0]), () => { throw new Error('camera failure'); }), /camera failure/);
     assert.equal(r.writes.length, 0);
     assert.equal(r.submissions(), 0);
+});
+
+test('a cached successful validation cannot conceal a later packet preflight failure', async () => {
+    const r = makeDecoder();
+    r.state.compute(packet(0, 1, [0]));
+    await r.state.validateDecode();
+    assert.throws(() => r.state.compute(packet(1, 1, [1])), /outside the update slot prefix/);
+    await assert.rejects(r.state.validateDecode(), /fresh session/);
+    r.state.destroy();
 });
 
 test('completed prefix publication waits for the queue, GPU scopes and I1 completion across shrink, empty and growth', async t => {
@@ -187,6 +241,10 @@ test('queue, GPU validation and I1 completion failures retain the previous bound
         assert.deepEqual(stage.drawState, { status: 'failed', drawBound: 8, slotCapacity: 257, completedSequence: 0,
             decodingSequence: null, presentationBank: 0 });
         assert.equal(r.scopes.length, 0);
+        if (failure !== 'interpolation') {
+            await assert.rejects(stage.boids.validateDecode(), /fresh session/);
+            assert.throws(() => stage.boids.compute(packet(2, 1, [0])), /fresh session/);
+        }
     }
 });
 

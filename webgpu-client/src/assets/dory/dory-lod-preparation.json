@@ -1,0 +1,404 @@
+{
+    "version": 1,
+    "variant": "dory-lod-preparation-v1",
+    "tool": {
+        "name": "meshoptimizer",
+        "version": "1.3.0"
+    },
+    "sourceFiles": {
+        "scene.gltf": "7a7bba7cbb0fb1d26604ab9f5091c48b2802d4a2157074c42543f3ef74b02a9c",
+        "scene.bin": "8af2079289fd6babea40586d9abc23c5ffd6c668fb69d9477d57c49353af9206",
+        "license.txt": "3c95aa0f150208d4bc65aee996f2621fd9645e5b746d26a47715f6239b2ed717"
+    },
+    "referenceDataHashes": {
+        "vertexFloat32LE": "4418b68f65a3135d0ef7f9f017cec2972af972051afafab25033aef813129b43",
+        "indexUint16LE": "773a0eb28de639f26ef8a825c8fb4f9ae651b6ba451cad5de291e6ec62805f65"
+    },
+    "sharedFrame": {
+        "pivot": "default-pose-aabb-center",
+        "localForward": "+Z",
+        "localUp": "+Y",
+        "normalizedLength": 2.6,
+        "bounds": {
+            "min": [
+                -0.31279027462005615,
+                -0.5496854782104492,
+                -1.2999999523162842
+            ],
+            "max": [
+                0.31279027462005615,
+                0.5496854782104492,
+                1.2999999523162842
+            ]
+        },
+        "recenteredPerLod": false,
+        "rescaledPerLod": false,
+        "shaderGeometryScaleIncluded": false
+    },
+    "welding": {
+        "sourceVertices": 1400,
+        "resultVertices": 464,
+        "key": "exact float32 position and RGB bits",
+        "positionalTolerance": 0,
+        "normalPolicy": "first source unit normal at each exact position/color; unlit only, not lighting-equivalent"
+    },
+    "levels": {
+        "welded": {
+            "asset": {
+                "id": "dory-welded-v1",
+                "vertexCount": 464,
+                "indexCount": 2106,
+                "triangleCount": 702,
+                "materialCount": 3,
+                "indexFormat": "uint16",
+                "vertexStride": 36,
+                "normalizedLength": 2.6,
+                "pivot": "default-pose-aabb-center",
+                "pose": "gltf-default-node-pose",
+                "localForward": "+Z",
+                "localUp": "+Y",
+                "colorEncoding": "linear-srgb",
+                "shading": "unlit-base-color",
+                "bounds": {
+                    "min": [
+                        -0.31279027462005615,
+                        -0.5496854782104492,
+                        -1.2999999523162842
+                    ],
+                    "max": [
+                        0.31279027462005615,
+                        0.5496854782104492,
+                        1.2999999523162842
+                    ]
+                },
+                "materialParts": [
+                    {
+                        "name": "DoryBlue",
+                        "vertexOffset": 0,
+                        "vertexCount": 262,
+                        "firstIndex": 0,
+                        "indexCount": 1332,
+                        "triangleCount": 444,
+                        "linearColor": [
+                            0.0256253,
+                            0.0811716,
+                            0.726541
+                        ]
+                    },
+                    {
+                        "name": "DoryYellow",
+                        "vertexOffset": 262,
+                        "vertexCount": 72,
+                        "firstIndex": 1332,
+                        "indexCount": 312,
+                        "triangleCount": 104,
+                        "linearColor": [
+                            0.8,
+                            0.675619,
+                            0.0369308
+                        ]
+                    },
+                    {
+                        "name": "DoryBlack",
+                        "vertexOffset": 334,
+                        "vertexCount": 130,
+                        "firstIndex": 1644,
+                        "indexCount": 462,
+                        "triangleCount": 154,
+                        "linearColor": [
+                            0.0122146,
+                            0.0119414,
+                            0.0159432
+                        ]
+                    }
+                ],
+                "source": {
+                    "title": "Fish",
+                    "author": "rkuhlf",
+                    "url": "https://sketchfab.com/3d-models/fish-5a2b7976ef5c44658de22e98bf381277",
+                    "authorURL": "https://sketchfab.com/rkuhlf",
+                    "license": "CC-BY-4.0",
+                    "licenseURL": "https://creativecommons.org/licenses/by/4.0/"
+                },
+                "lod": {
+                    "variant": "dory-lod-v1",
+                    "level": "welded",
+                    "sourceId": "dory-static-v1",
+                    "sourceVertexCount": 1400,
+                    "sourceTriangleCount": 702,
+                    "selection": "fixed",
+                    "normalPolicy": "first source unit normal at each exact position/color; unlit only, not lighting-equivalent",
+                    "method": "exact-position-color-weld",
+                    "trianglesSimplified": false,
+                    "cacheOptimized": false,
+                    "targetTriangleCount": 702,
+                    "measuredError": 0,
+                    "errorMetric": "exact triangle positions and colors"
+                }
+            },
+            "uploadBytes": {
+                "vertices": 16704,
+                "indices": 4212,
+                "total": 20916
+            },
+            "dataHashes": {
+                "vertexFloat32LE": "8d0de5a0e5bf6a39227f1dc803b7d9fea3091c967b879cc2c64c41d48423fe4a",
+                "indexUint16LE": "5d4d9267c7441cf8bc63f8b2a43de791c917fd548644d5179765bf8fd90a4cdb"
+            }
+        },
+        "medium": {
+            "asset": {
+                "id": "dory-medium-v1",
+                "vertexCount": 156,
+                "indexCount": 594,
+                "triangleCount": 198,
+                "materialCount": 3,
+                "indexFormat": "uint16",
+                "vertexStride": 36,
+                "normalizedLength": 2.6,
+                "pivot": "default-pose-aabb-center",
+                "pose": "gltf-default-node-pose",
+                "localForward": "+Z",
+                "localUp": "+Y",
+                "colorEncoding": "linear-srgb",
+                "shading": "unlit-base-color",
+                "bounds": {
+                    "min": [
+                        -0.31279027462005615,
+                        -0.5496854782104492,
+                        -1.2999999523162842
+                    ],
+                    "max": [
+                        0.31279027462005615,
+                        0.5496854782104492,
+                        1.2999999523162842
+                    ]
+                },
+                "materialParts": [
+                    {
+                        "name": "DoryBlue",
+                        "vertexOffset": 0,
+                        "vertexCount": 82,
+                        "firstIndex": 0,
+                        "indexCount": 366,
+                        "triangleCount": 122,
+                        "linearColor": [
+                            0.0256253,
+                            0.0811716,
+                            0.726541
+                        ]
+                    },
+                    {
+                        "name": "DoryYellow",
+                        "vertexOffset": 82,
+                        "vertexCount": 19,
+                        "firstIndex": 366,
+                        "indexCount": 54,
+                        "triangleCount": 18,
+                        "linearColor": [
+                            0.8,
+                            0.675619,
+                            0.0369308
+                        ]
+                    },
+                    {
+                        "name": "DoryBlack",
+                        "vertexOffset": 101,
+                        "vertexCount": 55,
+                        "firstIndex": 420,
+                        "indexCount": 174,
+                        "triangleCount": 58,
+                        "linearColor": [
+                            0.0122146,
+                            0.0119414,
+                            0.0159432
+                        ]
+                    }
+                ],
+                "source": {
+                    "title": "Fish",
+                    "author": "rkuhlf",
+                    "url": "https://sketchfab.com/3d-models/fish-5a2b7976ef5c44658de22e98bf381277",
+                    "authorURL": "https://sketchfab.com/rkuhlf",
+                    "license": "CC-BY-4.0",
+                    "licenseURL": "https://creativecommons.org/licenses/by/4.0/"
+                },
+                "lod": {
+                    "variant": "dory-lod-v1",
+                    "level": "medium",
+                    "sourceId": "dory-static-v1",
+                    "sourceVertexCount": 1400,
+                    "sourceTriangleCount": 702,
+                    "selection": "fixed",
+                    "normalPolicy": "first source unit normal at each exact position/color; unlit only, not lighting-equivalent",
+                    "method": "meshoptimizer-attribute-simplification",
+                    "meshoptimizerVersion": "1.3.0",
+                    "trianglesSimplified": true,
+                    "cacheOptimized": true,
+                    "targetTriangleCount": 200,
+                    "targetError": 0.016,
+                    "measuredError": 0.013728737831115723,
+                    "errorMetric": "normalized combined position and RGB approximation; not a pixel bound",
+                    "attributeWeights": [
+                        1,
+                        1,
+                        1
+                    ],
+                    "flags": [
+                        "Permissive"
+                    ],
+                    "lockedVertices": 24,
+                    "protectedSourceTriangles": [
+                        187,
+                        233,
+                        331,
+                        390,
+                        476,
+                        547,
+                        671,
+                        678
+                    ],
+                    "positionsUpdated": false,
+                    "colorsUpdated": false,
+                    "outputPaletteValidated": true
+                }
+            },
+            "uploadBytes": {
+                "vertices": 5616,
+                "indices": 1188,
+                "total": 6804
+            },
+            "dataHashes": {
+                "vertexFloat32LE": "2d4f2bb5a09478ca5e5d6aa2fa1d5f25b84623df197c9abdc1bc8cdeaf18385e",
+                "indexUint16LE": "dbc0fe4551fa5d8a021d8e270947b43c08997ffcb24aa4ef919dc30f33e100d8"
+            }
+        },
+        "low": {
+            "asset": {
+                "id": "dory-low-v1",
+                "vertexCount": 98,
+                "indexCount": 354,
+                "triangleCount": 118,
+                "materialCount": 3,
+                "indexFormat": "uint16",
+                "vertexStride": 36,
+                "normalizedLength": 2.6,
+                "pivot": "default-pose-aabb-center",
+                "pose": "gltf-default-node-pose",
+                "localForward": "+Z",
+                "localUp": "+Y",
+                "colorEncoding": "linear-srgb",
+                "shading": "unlit-base-color",
+                "bounds": {
+                    "min": [
+                        -0.31279027462005615,
+                        -0.5496854782104492,
+                        -1.2999999523162842
+                    ],
+                    "max": [
+                        0.31279027462005615,
+                        0.5496854782104492,
+                        1.2999999523162842
+                    ]
+                },
+                "materialParts": [
+                    {
+                        "name": "DoryBlue",
+                        "vertexOffset": 0,
+                        "vertexCount": 49,
+                        "firstIndex": 0,
+                        "indexCount": 210,
+                        "triangleCount": 70,
+                        "linearColor": [
+                            0.0256253,
+                            0.0811716,
+                            0.726541
+                        ]
+                    },
+                    {
+                        "name": "DoryYellow",
+                        "vertexOffset": 49,
+                        "vertexCount": 14,
+                        "firstIndex": 210,
+                        "indexCount": 39,
+                        "triangleCount": 13,
+                        "linearColor": [
+                            0.8,
+                            0.675619,
+                            0.0369308
+                        ]
+                    },
+                    {
+                        "name": "DoryBlack",
+                        "vertexOffset": 63,
+                        "vertexCount": 35,
+                        "firstIndex": 249,
+                        "indexCount": 105,
+                        "triangleCount": 35,
+                        "linearColor": [
+                            0.0122146,
+                            0.0119414,
+                            0.0159432
+                        ]
+                    }
+                ],
+                "source": {
+                    "title": "Fish",
+                    "author": "rkuhlf",
+                    "url": "https://sketchfab.com/3d-models/fish-5a2b7976ef5c44658de22e98bf381277",
+                    "authorURL": "https://sketchfab.com/rkuhlf",
+                    "license": "CC-BY-4.0",
+                    "licenseURL": "https://creativecommons.org/licenses/by/4.0/"
+                },
+                "lod": {
+                    "variant": "dory-lod-v1",
+                    "level": "low",
+                    "sourceId": "dory-static-v1",
+                    "sourceVertexCount": 1400,
+                    "sourceTriangleCount": 702,
+                    "selection": "fixed",
+                    "normalPolicy": "first source unit normal at each exact position/color; unlit only, not lighting-equivalent",
+                    "method": "meshoptimizer-attribute-simplification",
+                    "meshoptimizerVersion": "1.3.0",
+                    "trianglesSimplified": true,
+                    "cacheOptimized": true,
+                    "targetTriangleCount": 120,
+                    "targetError": 0.03,
+                    "measuredError": 0.023938864469528198,
+                    "errorMetric": "normalized combined position and RGB approximation; not a pixel bound",
+                    "attributeWeights": [
+                        5,
+                        5,
+                        5
+                    ],
+                    "flags": [
+                        "Permissive"
+                    ],
+                    "lockedVertices": 24,
+                    "protectedSourceTriangles": [
+                        187,
+                        233,
+                        331,
+                        390,
+                        476,
+                        547,
+                        671,
+                        678
+                    ],
+                    "positionsUpdated": false,
+                    "colorsUpdated": false,
+                    "outputPaletteValidated": true
+                }
+            },
+            "uploadBytes": {
+                "vertices": 3528,
+                "indices": 708,
+                "total": 4236
+            },
+            "dataHashes": {
+                "vertexFloat32LE": "5d6a8f95146b4640ae4757547d4c1031c7d942c0692c07ab63a2b30aef6bd911",
+                "indexUint16LE": "2809f317794f2844c86b35ebd193e617304ea01fc5905e851201de0aaadcc980"
+            }
+        }
+    }
+}

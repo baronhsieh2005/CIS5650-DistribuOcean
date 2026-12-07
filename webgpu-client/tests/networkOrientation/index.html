@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>B2 Network orientation verification</title>
+</head>
+<body>
+    <h1>B2 Network orientation GPU tests</h1>
+    <p>This deterministic probe executes the production quaternion, packet-decoding,
+        interpolation and world-transform shaders. It does not open WebXR or measure phone AR performance.</p>
+    <pre id="result" role="status">Running network orientation GPU tests</pre>
+    <button id="export" type="button" disabled>Download orientation test results</button>
+    <script type="module" src="./orientationGpu.test.mjs"></script>
+</body>
+</html>

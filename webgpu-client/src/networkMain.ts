@@ -8,6 +8,8 @@ import { defaultNetworkUrl } from './network/networkUrl';
 import { PACKED_UPDATE_BOID_BYTES, PACKED_NEW_BOID_BYTES } from './network/cudaPacket';
 import { configureCanvas, initWebGPU } from './renderer';
 import { NetworkRenderer } from './renderers/networkRenderer';
+import { createDoryGeometry, DORY_MESH_INFO } from './assets/dory/doryGeometry';
+import { NETWORK_GEOMETRY_SCALE, NETWORK_HEADING_DEADBAND_STEPS, NETWORK_SCENE_UP } from './config';
 import { checkedGpuWork } from './renderers/networkDecoder';
 import { NetworkStage } from './stage/networkStage';
 import { packetDecodeComputeSrc } from './shaders/shaders';
@@ -61,6 +63,17 @@ async function connect(): Promise<void> {
         throw new Error('interpolate must be 0 or 1 and specified only once');
     }
     const interpolate = interpolateParams[0] !== '0';
+    const orientation = {
+        version: 1, representation: 'quaternion-xyzw', heading: 'decoded-displacement',
+        transport: 'shortest-swing', roll: 'transport',
+        interpolation: interpolate ? 'shortest-arc-nlerp' : 'none', firstUpdate: 'hold',
+        deadbandSteps: NETWORK_HEADING_DEADBAND_STEPS, railPolicy: 'hold',
+        sceneUp: [...NETWORK_SCENE_UP], unknown: 'scene-default',
+        geometry: DORY_MESH_INFO.id, geometryScale: NETWORK_GEOMETRY_SCALE,
+        vertexCount: DORY_MESH_INFO.vertexCount, indexCount: DORY_MESH_INFO.indexCount,
+    };
+    const mesh = { ...DORY_MESH_INFO, geometryScale: NETWORK_GEOMETRY_SCALE,
+        scaledLength: DORY_MESH_INFO.normalizedLength * NETWORK_GEOMETRY_SCALE };
     const captureParam = params.get('capture');
     const captureSequence = captureParam === null ? undefined : Number(captureParam);
     if (captureParam !== null && (!/^\d+$/.test(captureParam) || !Number.isSafeInteger(captureSequence) ||
@@ -71,6 +84,7 @@ async function connect(): Promise<void> {
     let cameraIndex = -1;
     let assignedCapacity = 0;
     let expectedClients = 0;
+    let colorTargetFormat: GPUTextureFormat | undefined;
     let stage: NetworkStage | undefined;
     let presentationReport: ReturnType<NetworkStage['presentationReport']> | undefined;
     let reference: ClientReference | undefined;
@@ -85,7 +99,8 @@ async function connect(): Promise<void> {
         `Waiting for reference sequence ${captureSequence}`, `client-reference-${captureSequence}.json`, () => reference);
     if (referenceButton) referenceButton.disabled = true;
     addReportButton('Download session diagnostics (S1)', 'session-diagnostics.json', () => ({
-        version: 1, renderer: 'webxr', benchmarkVariant: 'i1-webxr-v1',
+        version: 1, renderer: 'webxr', benchmarkVariant: 'dory-webxr-v1', orientation,
+        mesh: { ...mesh, colorTargetFormat: colorTargetFormat ?? null },
         interpolation: { enabled: interpolate, method: 'linear-position', timing: 'decode-completion-interval' },
         endpoint: endpoint.href, cameraIndex, slotCapacity: assignedCapacity, expectedClients,
         userAgent: navigator.userAgent, status: status.textContent,
@@ -93,9 +108,10 @@ async function connect(): Promise<void> {
         sessionDiagnostics: diagnostics.report(performance.now()),
         presentation: presentationReport ?? stage?.presentationReport() ?? null,
     }));
-    const benchmarkButton = benchmark ? addReportButton('Download I1 AR benchmark (5s warmup, 30s sample)',
+    const benchmarkButton = benchmark ? addReportButton('Download Dory AR benchmark (5s warmup, 30s sample)',
         'network-benchmark.json', () => ({ version: 1, cameraIndex, slotCapacity: assignedCapacity, expectedClients, endpoint: endpoint.href,
-            renderer: 'webxr', benchmarkVariant: 'i1-webxr-v1',
+            renderer: 'webxr', benchmarkVariant: 'dory-webxr-v1', orientation,
+            mesh: { ...mesh, colorTargetFormat: colorTargetFormat ?? null },
             interpolation: { enabled: interpolate, method: 'linear-position', timing: 'decode-completion-interval' },
             frameSource: 'XRSession.requestAnimationFrame', completionSource: 'GPUQueue.onSubmittedWorkDone',
             packetTiming: 'decode-completion', byteScope: 'N1 simulation messages only',
@@ -243,8 +259,9 @@ async function connect(): Promise<void> {
             const networkStage = stage;
             diagnostics.mark('render-pipeline-construction-started', performance.now());
             await checkedGpuWork(gpu, async () => {
-                renderer = new NetworkRenderer(gpu, context, canvas, getXRColorFormat(), networkStage, renderRate,
-                    error => finish(error instanceof Error ? error.message : String(error)));
+                colorTargetFormat = getXRColorFormat();
+                renderer = new NetworkRenderer(gpu, context, canvas, colorTargetFormat, networkStage, renderRate,
+                    error => finish(error instanceof Error ? error.message : String(error)), undefined, createDoryGeometry());
             });
             if (stopped) return;
             if (gpuFailure) throw new Error(gpuFailure);

@@ -1,6 +1,6 @@
 struct InterpolationProbeResult {
     position: vec4<f32>,
-    direction: vec4<f32>,
+    orientation: vec4<f32>,
     vertexPosition: vec4<f32>,
     slotMap: vec4<u32>,
 };
@@ -15,8 +15,8 @@ fn probeInterpolation(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
     let current = probeCurrent[slot];
-    let displayed = interpolateNetworkBoid(slot, BoidVertex(current.positionAndActive, current.forwardOrVelocity));
-    let vertex = makeBoidVertex(0u, displayed);
-    probeResults[slot] = InterpolationProbeResult(displayed.position, displayed.velocity,
+    let displayed = interpolateNetworkBoid(slot, current);
+    let vertex = makeNetworkBoidVertex(vec3f(0.0, 0.0, 1.6), vec3f(0.0, 1.0, 0.0), displayed);
+    probeResults[slot] = InterpolationProbeResult(displayed.positionAndActive, displayed.orientationQuat,
         vertex.position, vec4<u32>(newBoidMap[slot], 0u, 0u, 0u));
 }

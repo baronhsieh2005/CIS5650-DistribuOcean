@@ -7,6 +7,7 @@ import { connect, assigned, ready, received, closeClient, waitFor } from './netw
 
 const executable = resolve(process.env.NETWORK_HOST_TEST_SERVER ?? (process.platform === 'win32'
     ? '.host-test/build/Release/networkHostTestServer.exe' : '.host-test/build/networkHostTestServer'));
+const unacknowledgedPacketLimit = 8;
 
 async function startServer(t, count, mode = 'normal') {
     const child = spawn(executable, ['0', String(count), mode], { windowsHide: true });
@@ -116,20 +117,20 @@ test('shutdown releases established connections while streaming', { timeout: 300
 });
 
 
-test('a receiver withholding acknowledgments cannot accumulate more than four packets', { timeout: 30000 }, async t => {
+test('a receiver withholding acknowledgments cannot accumulate more than the configured window', { timeout: 30000 }, async t => {
     const server = await startServer(t, 2);
     const clients = [connect(server.port, 0, verifyNormalPacket, false), connect(server.port, 0, verifyNormalPacket)];
     await Promise.all(clients.map(assigned));
     clients.forEach(ready);
     await waitFor(() => clients[0].closed, 'unacknowledged client disconnection');
     assert.ok(!clients[0].failure);
-    assert.ok(clients[0].received > 0 && clients[0].received <= 4);
+    assert.ok(clients[0].received > 0 && clients[0].received <= unacknowledgedPacketLimit);
     assert.ok(server.errors().includes('unacknowledged packet limit reached'));
     const aborted = await waitFor(() => server.errors().split(/\r?\n/).slice(0, -1).find(line =>
         line.includes('event=producer-abort') && line.includes('firstApplicationFailure="unacknowledged packet limit reached"')),
         'unacknowledged window diagnostic');
-    assert.ok(aborted?.includes('outstandingPackets=4'));
-    assert.ok(aborted?.includes('observedSequence=4'));
+    assert.ok(aborted?.includes(`outstandingPackets=${unacknowledgedPacketLimit}`));
+    assert.ok(aborted?.includes(`observedSequence=${unacknowledgedPacketLimit}`));
     await received(clients[1], 12);
     await closeClient(clients[1]);
 });

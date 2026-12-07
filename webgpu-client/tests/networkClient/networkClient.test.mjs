@@ -10,6 +10,8 @@ const { NetworkClient } = require(resolve('.network-client-test/client/network/n
 const { createNetworkDecoder, decodeNetworkPacket } = require(resolve('.network-client-test/client/renderers/networkDecoder.js'));
 const { createReadyMessage, createPacketAcknowledgment } = require(resolve('.network-client-test/client/network/sessionWire.js'));
 const NativeWebSocket = globalThis.WebSocket;
+// The current repository deliberately uses an eight-packet pending window.
+const pendingPacketLimit = 8;
 
 globalThis.GPUBufferUsage = { STORAGE: 1, VERTEX: 2, COPY_SRC: 4, COPY_DST: 8, UNIFORM: 16 };
 globalThis.GPUShaderStage = { COMPUTE: 1 };
@@ -118,7 +120,7 @@ function makeGpu() {
     let failure = null;
     let shaderErrors = [];
     const device = {
-        createBuffer: descriptor => descriptor,
+        createBuffer: descriptor => ({ ...descriptor, destroy() {} }),
         createBindGroupLayout: () => ({}),
         createPipelineLayout: () => ({}),
         createBindGroup: () => ({}),
@@ -162,8 +164,8 @@ test('READY waits for assignment initialization; START and packets follow', asyn
     client.close();
 });
 
-test('four queued packets are consumed serially with ACK only after completion', async t => {
-    const gates = Array.from({ length: 4 }, deferred);
+test('the configured pending window is consumed serially with ACK only after completion', async t => {
+    const gates = Array.from({ length: pendingPacketLimit }, deferred);
     const calls = [];
     const { socket, client } = makeClient(t, { onPacket: async value => {
         const sequence = value.update.header.sequence;
@@ -171,23 +173,23 @@ test('four queued packets are consumed serially with ACK only after completion',
         await gates[sequence].promise;
     } });
     await enterStreaming(socket);
-    for (let i = 0; i < 4; ++i) socket.receive(packet(i));
+    for (let i = 0; i < pendingPacketLimit; ++i) socket.receive(packet(i));
     assert.deepEqual(calls, [0]);
     assert.equal(socket.sent.length, 1);
-    for (let i = 0; i < 4; ++i) {
+    for (let i = 0; i < pendingPacketLimit; ++i) {
         gates[i].resolve();
         await waitFor(() => socket.sent.length === i + 2, 'ordered ACK');
         assert.deepEqual(socket.sent[i + 1], [...createPacketAcknowledgment(i)]);
-        assert.deepEqual(calls, Array.from({ length: Math.min(i + 2, 4) }, (_, j) => j));
+        assert.deepEqual(calls, Array.from({ length: Math.min(i + 2, pendingPacketLimit) }, (_, j) => j));
     }
     client.close();
 });
 
-test('fifth outstanding packet closes the session without acknowledging pending work', async t => {
+test('window plus one outstanding packet closes the session without acknowledging pending work', async t => {
     const gate = deferred();
     const { socket, client, closed } = makeClient(t, { onPacket: () => gate.promise });
     await enterStreaming(socket);
-    for (let i = 0; i < 5; ++i) socket.receive(packet(i));
+    for (let i = 0; i <= pendingPacketLimit; ++i) socket.receive(packet(i));
     assert.ok(client.closed);
     assert.match(closed[0], /pending packet limit/);
     gate.resolve();
