@@ -1,0 +1,749 @@
+{
+    "version": 1,
+    "variant": "fish-pack-preparation-v1",
+    "species": "clown",
+    "name": "Clown fish",
+    "tool": {
+        "name": "meshoptimizer",
+        "version": "1.3.0"
+    },
+    "sourceFiles": {
+        "scene.gltf": "7a7bba7cbb0fb1d26604ab9f5091c48b2802d4a2157074c42543f3ef74b02a9c",
+        "scene.bin": "8af2079289fd6babea40586d9abc23c5ffd6c668fb69d9477d57c49353af9206",
+        "license.txt": "3c95aa0f150208d4bc65aee996f2621fd9645e5b746d26a47715f6239b2ed717"
+    },
+    "selection": {
+        "rootNode": 21,
+        "skinIndex": 1,
+        "meshNodes": [
+            25,
+            26,
+            27
+        ],
+        "meshes": [
+            2,
+            3,
+            4
+        ]
+    },
+    "preparation": {
+        "animationSampled": false,
+        "sourceDefaultPoseBounds": {
+            "min": [
+                -0.316288042118283,
+                -0.7982264578987732,
+                -1.421175071236712
+            ],
+            "max": [
+                0.5715140162942982,
+                1.112746013442558,
+                1.887548835470834
+            ]
+        },
+        "removedArmatureWorldTransform": [
+            0.8913289690881175,
+            -0.004976765620243524,
+            0.4533297923899054,
+            0,
+            -0.07385235101433996,
+            0.9849890321786103,
+            0.15602062920492019,
+            0,
+            -0.44730135156733913,
+            -0.17254517753853812,
+            0.8775817127733612,
+            0,
+            -0.06025545299053192,
+            1.8761051893234253,
+            0.9249258041381836,
+            1
+        ],
+        "removedPivot": [
+            0.1276129870880076,
+            0.15725977777189237,
+            0.23318688211706107
+        ],
+        "axisCorrection": [
+            -1,
+            1,
+            -1
+        ],
+        "axisCorrectionDeterminant": 1,
+        "uniformScale": 0.7858014368407109,
+        "shaderGeometryScaleIncluded": false,
+        "weightSumRange": [
+            0.9999999050050974,
+            1.0000000968575478
+        ],
+        "weights": "normalized per vertex before blended skin transform",
+        "normals": "original inverse-transpose blended skin normals, normalized and axis-corrected",
+        "textureCoordinatesRetained": false,
+        "skinRetained": false,
+        "animationRetained": false,
+        "defaultBaseColorMaterials": [
+            "ClownFishWhite"
+        ]
+    },
+    "sharedFrame": {
+        "pivot": "default-pose-aabb-center",
+        "localForward": "+Z",
+        "localUp": "+Y",
+        "normalizedLength": 2.6,
+        "bounds": {
+            "min": [
+                -0.3488180637359619,
+                -0.7508224844932556,
+                -1.2999999523162842
+            ],
+            "max": [
+                0.3488180637359619,
+                0.7508224844932556,
+                1.2999999523162842
+            ]
+        },
+        "recenteredPerLod": false,
+        "rescaledPerLod": false,
+        "shaderGeometryScaleIncluded": false
+    },
+    "welding": {
+        "sourceVertices": 1735,
+        "resultVertices": 621,
+        "key": "exact float32 position and RGB bits",
+        "positionalTolerance": 0,
+        "normalPolicy": "first source unit normal at each exact position/color; unlit only, not lighting-equivalent"
+    },
+    "levels": {
+        "reference": {
+            "asset": {
+                "id": "clown-static-v1",
+                "species": "clown",
+                "name": "Clown fish",
+                "vertexCount": 1735,
+                "indexCount": 2670,
+                "triangleCount": 890,
+                "materialCount": 3,
+                "indexFormat": "uint16",
+                "vertexStride": 36,
+                "normalizedLength": 2.6,
+                "pivot": "default-pose-aabb-center",
+                "pose": "gltf-default-node-pose",
+                "localForward": "+Z",
+                "localUp": "+Y",
+                "colorEncoding": "linear-srgb",
+                "shading": "unlit-base-color",
+                "bounds": {
+                    "min": [
+                        -0.3488180637359619,
+                        -0.7508224844932556,
+                        -1.2999999523162842
+                    ],
+                    "max": [
+                        0.3488180637359619,
+                        0.7508224844932556,
+                        1.2999999523162842
+                    ]
+                },
+                "materialParts": [
+                    {
+                        "name": "ClownFishOrange",
+                        "vertexOffset": 0,
+                        "vertexCount": 1299,
+                        "firstIndex": 0,
+                        "indexCount": 2046,
+                        "triangleCount": 682,
+                        "linearColor": [
+                            0.925107,
+                            0.077074,
+                            0
+                        ],
+                        "baseColorSource": "authored-factor"
+                    },
+                    {
+                        "name": "ClownFishWhite",
+                        "vertexOffset": 1299,
+                        "vertexCount": 184,
+                        "firstIndex": 2046,
+                        "indexCount": 276,
+                        "triangleCount": 92,
+                        "linearColor": [
+                            1,
+                            1,
+                            1
+                        ],
+                        "baseColorSource": "glTF-default-white"
+                    },
+                    {
+                        "name": "ClownFishBlack",
+                        "vertexOffset": 1483,
+                        "vertexCount": 252,
+                        "firstIndex": 2322,
+                        "indexCount": 348,
+                        "triangleCount": 116,
+                        "linearColor": [
+                            0.03686,
+                            0.03686,
+                            0.03686
+                        ],
+                        "baseColorSource": "authored-factor"
+                    }
+                ],
+                "source": {
+                    "title": "Fish",
+                    "author": "rkuhlf",
+                    "url": "https://sketchfab.com/3d-models/fish-5a2b7976ef5c44658de22e98bf381277",
+                    "authorURL": "https://sketchfab.com/rkuhlf",
+                    "license": "CC-BY-4.0",
+                    "licenseURL": "https://creativecommons.org/licenses/by/4.0/"
+                },
+                "lod": {
+                    "variant": "fish-pack-lod-v1",
+                    "level": "reference",
+                    "selection": "fixed",
+                    "method": "source-default-pose",
+                    "trianglesSimplified": false,
+                    "cacheOptimized": false,
+                    "normalPolicy": "original inverse-transpose blended skin normals, normalized and axis-corrected"
+                }
+            },
+            "uploadBytes": {
+                "vertices": 62460,
+                "indices": 5340,
+                "total": 67800
+            },
+            "gpuUploadBytes": {
+                "vertices": 62460,
+                "indices": 5340,
+                "total": 67800,
+                "indexPadding": 0
+            },
+            "dataHashes": {
+                "vertexFloat32LE": "b293f7fcde59aaf4417427c24645dea3da032e424d5b9c2b582c177e1484f06a",
+                "indexUint16LE": "555b283958099352743324d9b52c3935bc698e08b5799928a636aa576b34fdd7"
+            }
+        },
+        "welded": {
+            "asset": {
+                "id": "clown-welded-v1",
+                "species": "clown",
+                "name": "Clown fish",
+                "vertexCount": 621,
+                "indexCount": 2670,
+                "triangleCount": 890,
+                "materialCount": 3,
+                "indexFormat": "uint16",
+                "vertexStride": 36,
+                "normalizedLength": 2.6,
+                "pivot": "default-pose-aabb-center",
+                "pose": "gltf-default-node-pose",
+                "localForward": "+Z",
+                "localUp": "+Y",
+                "colorEncoding": "linear-srgb",
+                "shading": "unlit-base-color",
+                "bounds": {
+                    "min": [
+                        -0.3488180637359619,
+                        -0.7508224844932556,
+                        -1.2999999523162842
+                    ],
+                    "max": [
+                        0.3488180637359619,
+                        0.7508224844932556,
+                        1.2999999523162842
+                    ]
+                },
+                "materialParts": [
+                    {
+                        "name": "ClownFishOrange",
+                        "vertexOffset": 0,
+                        "vertexCount": 416,
+                        "firstIndex": 0,
+                        "indexCount": 2046,
+                        "triangleCount": 682,
+                        "linearColor": [
+                            0.925107,
+                            0.077074,
+                            0
+                        ],
+                        "baseColorSource": "authored-factor"
+                    },
+                    {
+                        "name": "ClownFishWhite",
+                        "vertexOffset": 416,
+                        "vertexCount": 92,
+                        "firstIndex": 2046,
+                        "indexCount": 276,
+                        "triangleCount": 92,
+                        "linearColor": [
+                            1,
+                            1,
+                            1
+                        ],
+                        "baseColorSource": "glTF-default-white"
+                    },
+                    {
+                        "name": "ClownFishBlack",
+                        "vertexOffset": 508,
+                        "vertexCount": 113,
+                        "firstIndex": 2322,
+                        "indexCount": 348,
+                        "triangleCount": 116,
+                        "linearColor": [
+                            0.03686,
+                            0.03686,
+                            0.03686
+                        ],
+                        "baseColorSource": "authored-factor"
+                    }
+                ],
+                "source": {
+                    "title": "Fish",
+                    "author": "rkuhlf",
+                    "url": "https://sketchfab.com/3d-models/fish-5a2b7976ef5c44658de22e98bf381277",
+                    "authorURL": "https://sketchfab.com/rkuhlf",
+                    "license": "CC-BY-4.0",
+                    "licenseURL": "https://creativecommons.org/licenses/by/4.0/"
+                },
+                "lod": {
+                    "variant": "fish-pack-lod-v1",
+                    "level": "welded",
+                    "sourceId": "clown-static-v1",
+                    "sourceVertexCount": 1735,
+                    "sourceTriangleCount": 890,
+                    "selection": "fixed",
+                    "normalPolicy": "first source unit normal at each exact position/color; unlit only, not lighting-equivalent",
+                    "method": "exact-position-color-weld",
+                    "trianglesSimplified": false,
+                    "cacheOptimized": false,
+                    "targetTriangleCount": 890,
+                    "measuredError": 0,
+                    "errorMetric": "exact triangle positions and colors"
+                }
+            },
+            "uploadBytes": {
+                "vertices": 22356,
+                "indices": 5340,
+                "total": 27696
+            },
+            "gpuUploadBytes": {
+                "vertices": 22356,
+                "indices": 5340,
+                "total": 27696,
+                "indexPadding": 0
+            },
+            "dataHashes": {
+                "vertexFloat32LE": "6b23b561cfd6fa6c5005c459169c0c63bb04e51b172d452a802dbdb0d8d9931f",
+                "indexUint16LE": "25677fb0418a83f9236ab9b57257f448e952bb83dbf6c9769ebb4007d62b03cc"
+            }
+        },
+        "medium": {
+            "asset": {
+                "id": "clown-medium-v1",
+                "species": "clown",
+                "name": "Clown fish",
+                "vertexCount": 303,
+                "indexCount": 1140,
+                "triangleCount": 380,
+                "materialCount": 3,
+                "indexFormat": "uint16",
+                "vertexStride": 36,
+                "normalizedLength": 2.6,
+                "pivot": "default-pose-aabb-center",
+                "pose": "gltf-default-node-pose",
+                "localForward": "+Z",
+                "localUp": "+Y",
+                "colorEncoding": "linear-srgb",
+                "shading": "unlit-base-color",
+                "bounds": {
+                    "min": [
+                        -0.3488180637359619,
+                        -0.7508224844932556,
+                        -1.2999999523162842
+                    ],
+                    "max": [
+                        0.3488180637359619,
+                        0.7508224844932556,
+                        1.2999999523162842
+                    ]
+                },
+                "materialParts": [
+                    {
+                        "name": "ClownFishOrange",
+                        "vertexOffset": 0,
+                        "vertexCount": 168,
+                        "firstIndex": 0,
+                        "indexCount": 726,
+                        "triangleCount": 242,
+                        "linearColor": [
+                            0.925107,
+                            0.077074,
+                            0
+                        ],
+                        "baseColorSource": "authored-factor"
+                    },
+                    {
+                        "name": "ClownFishWhite",
+                        "vertexOffset": 168,
+                        "vertexCount": 49,
+                        "firstIndex": 726,
+                        "indexCount": 147,
+                        "triangleCount": 49,
+                        "linearColor": [
+                            1,
+                            1,
+                            1
+                        ],
+                        "baseColorSource": "glTF-default-white"
+                    },
+                    {
+                        "name": "ClownFishBlack",
+                        "vertexOffset": 217,
+                        "vertexCount": 86,
+                        "firstIndex": 873,
+                        "indexCount": 267,
+                        "triangleCount": 89,
+                        "linearColor": [
+                            0.03686,
+                            0.03686,
+                            0.03686
+                        ],
+                        "baseColorSource": "authored-factor"
+                    }
+                ],
+                "source": {
+                    "title": "Fish",
+                    "author": "rkuhlf",
+                    "url": "https://sketchfab.com/3d-models/fish-5a2b7976ef5c44658de22e98bf381277",
+                    "authorURL": "https://sketchfab.com/rkuhlf",
+                    "license": "CC-BY-4.0",
+                    "licenseURL": "https://creativecommons.org/licenses/by/4.0/"
+                },
+                "lod": {
+                    "variant": "fish-pack-lod-v1",
+                    "level": "medium",
+                    "sourceId": "clown-static-v1",
+                    "sourceVertexCount": 1735,
+                    "sourceTriangleCount": 890,
+                    "selection": "fixed",
+                    "normalPolicy": "first source unit normal at each exact position/color; unlit only, not lighting-equivalent",
+                    "method": "meshoptimizer-attribute-simplification",
+                    "meshoptimizerVersion": "1.3.0",
+                    "trianglesSimplified": true,
+                    "cacheOptimized": true,
+                    "targetTriangleCount": 180,
+                    "targetError": 0.01,
+                    "measuredError": 0.009954973123967648,
+                    "errorMetric": "normalized combined position and RGB approximation; not a pixel bound",
+                    "attributeWeights": [
+                        1,
+                        1,
+                        1
+                    ],
+                    "flags": [],
+                    "lockMaterialBoundaries": false,
+                    "preserveMaterialParts": [],
+                    "lockedVertices": 53,
+                    "protectedSourceTriangles": [
+                        430,
+                        434,
+                        446,
+                        511,
+                        580,
+                        623,
+                        687,
+                        759,
+                        760,
+                        792,
+                        798,
+                        818,
+                        837,
+                        856,
+                        867,
+                        871,
+                        884,
+                        889
+                    ],
+                    "sourceColorComponents": [
+                        {
+                            "material": "ClownFishOrange",
+                            "sourceTriangleCount": 682,
+                            "protectedSourceTriangle": 434
+                        },
+                        {
+                            "material": "ClownFishWhite",
+                            "sourceTriangleCount": 36,
+                            "protectedSourceTriangle": 760
+                        },
+                        {
+                            "material": "ClownFishWhite",
+                            "sourceTriangleCount": 28,
+                            "protectedSourceTriangle": 759
+                        },
+                        {
+                            "material": "ClownFishWhite",
+                            "sourceTriangleCount": 28,
+                            "protectedSourceTriangle": 687
+                        },
+                        {
+                            "material": "ClownFishBlack",
+                            "sourceTriangleCount": 32,
+                            "protectedSourceTriangle": 792
+                        },
+                        {
+                            "material": "ClownFishBlack",
+                            "sourceTriangleCount": 28,
+                            "protectedSourceTriangle": 856
+                        },
+                        {
+                            "material": "ClownFishBlack",
+                            "sourceTriangleCount": 14,
+                            "protectedSourceTriangle": 818
+                        },
+                        {
+                            "material": "ClownFishBlack",
+                            "sourceTriangleCount": 8,
+                            "protectedSourceTriangle": 889
+                        },
+                        {
+                            "material": "ClownFishBlack",
+                            "sourceTriangleCount": 10,
+                            "protectedSourceTriangle": 837
+                        },
+                        {
+                            "material": "ClownFishBlack",
+                            "sourceTriangleCount": 14,
+                            "protectedSourceTriangle": 867
+                        },
+                        {
+                            "material": "ClownFishBlack",
+                            "sourceTriangleCount": 10,
+                            "protectedSourceTriangle": 884
+                        }
+                    ],
+                    "positionsUpdated": false,
+                    "colorsUpdated": false,
+                    "outputPaletteValidated": true
+                }
+            },
+            "uploadBytes": {
+                "vertices": 10908,
+                "indices": 2280,
+                "total": 13188
+            },
+            "gpuUploadBytes": {
+                "vertices": 10908,
+                "indices": 2280,
+                "total": 13188,
+                "indexPadding": 0
+            },
+            "dataHashes": {
+                "vertexFloat32LE": "d51e4f5734f4cbe97d68d816183d03bd260c4512261938db196cfab503af3a3e",
+                "indexUint16LE": "d6690d5a76cd5bc195e33ce71aa6a41bdb3d1576107a9f4b43ef36b24c153069"
+            }
+        },
+        "low": {
+            "asset": {
+                "id": "clown-low-v1",
+                "species": "clown",
+                "name": "Clown fish",
+                "vertexCount": 207,
+                "indexCount": 789,
+                "triangleCount": 263,
+                "materialCount": 3,
+                "indexFormat": "uint16",
+                "vertexStride": 36,
+                "normalizedLength": 2.6,
+                "pivot": "default-pose-aabb-center",
+                "pose": "gltf-default-node-pose",
+                "localForward": "+Z",
+                "localUp": "+Y",
+                "colorEncoding": "linear-srgb",
+                "shading": "unlit-base-color",
+                "bounds": {
+                    "min": [
+                        -0.3488180637359619,
+                        -0.7508224844932556,
+                        -1.2999999523162842
+                    ],
+                    "max": [
+                        0.3488180637359619,
+                        0.7508224844932556,
+                        1.2999999523162842
+                    ]
+                },
+                "materialParts": [
+                    {
+                        "name": "ClownFishOrange",
+                        "vertexOffset": 0,
+                        "vertexCount": 111,
+                        "firstIndex": 0,
+                        "indexCount": 492,
+                        "triangleCount": 164,
+                        "linearColor": [
+                            0.925107,
+                            0.077074,
+                            0
+                        ],
+                        "baseColorSource": "authored-factor"
+                    },
+                    {
+                        "name": "ClownFishWhite",
+                        "vertexOffset": 111,
+                        "vertexCount": 35,
+                        "firstIndex": 492,
+                        "indexCount": 105,
+                        "triangleCount": 35,
+                        "linearColor": [
+                            1,
+                            1,
+                            1
+                        ],
+                        "baseColorSource": "glTF-default-white"
+                    },
+                    {
+                        "name": "ClownFishBlack",
+                        "vertexOffset": 146,
+                        "vertexCount": 61,
+                        "firstIndex": 597,
+                        "indexCount": 192,
+                        "triangleCount": 64,
+                        "linearColor": [
+                            0.03686,
+                            0.03686,
+                            0.03686
+                        ],
+                        "baseColorSource": "authored-factor"
+                    }
+                ],
+                "source": {
+                    "title": "Fish",
+                    "author": "rkuhlf",
+                    "url": "https://sketchfab.com/3d-models/fish-5a2b7976ef5c44658de22e98bf381277",
+                    "authorURL": "https://sketchfab.com/rkuhlf",
+                    "license": "CC-BY-4.0",
+                    "licenseURL": "https://creativecommons.org/licenses/by/4.0/"
+                },
+                "lod": {
+                    "variant": "fish-pack-lod-v1",
+                    "level": "low",
+                    "sourceId": "clown-static-v1",
+                    "sourceVertexCount": 1735,
+                    "sourceTriangleCount": 890,
+                    "selection": "fixed",
+                    "normalPolicy": "first source unit normal at each exact position/color; unlit only, not lighting-equivalent",
+                    "method": "meshoptimizer-attribute-simplification",
+                    "meshoptimizerVersion": "1.3.0",
+                    "trianglesSimplified": true,
+                    "cacheOptimized": true,
+                    "targetTriangleCount": 180,
+                    "targetError": 0.02,
+                    "measuredError": 0.01889663003385067,
+                    "errorMetric": "normalized combined position and RGB approximation; not a pixel bound",
+                    "attributeWeights": [
+                        1,
+                        1,
+                        1
+                    ],
+                    "flags": [],
+                    "lockMaterialBoundaries": false,
+                    "preserveMaterialParts": [],
+                    "lockedVertices": 53,
+                    "protectedSourceTriangles": [
+                        430,
+                        434,
+                        446,
+                        511,
+                        580,
+                        623,
+                        687,
+                        759,
+                        760,
+                        792,
+                        798,
+                        818,
+                        837,
+                        856,
+                        867,
+                        871,
+                        884,
+                        889
+                    ],
+                    "sourceColorComponents": [
+                        {
+                            "material": "ClownFishOrange",
+                            "sourceTriangleCount": 682,
+                            "protectedSourceTriangle": 434
+                        },
+                        {
+                            "material": "ClownFishWhite",
+                            "sourceTriangleCount": 36,
+                            "protectedSourceTriangle": 760
+                        },
+                        {
+                            "material": "ClownFishWhite",
+                            "sourceTriangleCount": 28,
+                            "protectedSourceTriangle": 759
+                        },
+                        {
+                            "material": "ClownFishWhite",
+                            "sourceTriangleCount": 28,
+                            "protectedSourceTriangle": 687
+                        },
+                        {
+                            "material": "ClownFishBlack",
+                            "sourceTriangleCount": 32,
+                            "protectedSourceTriangle": 792
+                        },
+                        {
+                            "material": "ClownFishBlack",
+                            "sourceTriangleCount": 28,
+                            "protectedSourceTriangle": 856
+                        },
+                        {
+                            "material": "ClownFishBlack",
+                            "sourceTriangleCount": 14,
+                            "protectedSourceTriangle": 818
+                        },
+                        {
+                            "material": "ClownFishBlack",
+                            "sourceTriangleCount": 8,
+                            "protectedSourceTriangle": 889
+                        },
+                        {
+                            "material": "ClownFishBlack",
+                            "sourceTriangleCount": 10,
+                            "protectedSourceTriangle": 837
+                        },
+                        {
+                            "material": "ClownFishBlack",
+                            "sourceTriangleCount": 14,
+                            "protectedSourceTriangle": 867
+                        },
+                        {
+                            "material": "ClownFishBlack",
+                            "sourceTriangleCount": 10,
+                            "protectedSourceTriangle": 884
+                        }
+                    ],
+                    "positionsUpdated": false,
+                    "colorsUpdated": false,
+                    "outputPaletteValidated": true
+                }
+            },
+            "uploadBytes": {
+                "vertices": 7452,
+                "indices": 1578,
+                "total": 9030
+            },
+            "gpuUploadBytes": {
+                "vertices": 7452,
+                "indices": 1580,
+                "total": 9032,
+                "indexPadding": 2
+            },
+            "dataHashes": {
+                "vertexFloat32LE": "8d70db00915578009ddc7fdd789396cfb0f9626b0247cf8a3cc5a9a7ed43f10c",
+                "indexUint16LE": "aebb8685df6e0ce7ee433023db7a8bb7a92ab95f42fc0979e5d7d0c1fcbc0644"
+            }
+        }
+    }
+}

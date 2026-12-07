@@ -1,0 +1,609 @@
+{
+    "version": 1,
+    "variant": "fish-pack-preparation-v1",
+    "species": "tuna",
+    "name": "Tuna",
+    "tool": {
+        "name": "meshoptimizer",
+        "version": "1.3.0"
+    },
+    "sourceFiles": {
+        "scene.gltf": "7a7bba7cbb0fb1d26604ab9f5091c48b2802d4a2157074c42543f3ef74b02a9c",
+        "scene.bin": "8af2079289fd6babea40586d9abc23c5ffd6c668fb69d9477d57c49353af9206",
+        "license.txt": "3c95aa0f150208d4bc65aee996f2621fd9645e5b746d26a47715f6239b2ed717"
+    },
+    "selection": {
+        "rootNode": 36,
+        "skinIndex": 2,
+        "meshNodes": [
+            40,
+            41
+        ],
+        "meshes": [
+            5,
+            6
+        ]
+    },
+    "preparation": {
+        "animationSampled": false,
+        "sourceDefaultPoseBounds": {
+            "min": [
+                -0.542708264511174,
+                -1.0039785504749927,
+                -1.9712413421450337
+            ],
+            "max": [
+                0.679150376840358,
+                0.9724816209310116,
+                2.1497072863096727
+            ]
+        },
+        "removedArmatureWorldTransform": [
+            -0.6406130378526735,
+            0.534453513172141,
+            0.5513387143953568,
+            0,
+            0.4508272702865348,
+            0.8430213179406976,
+            -0.29337660074300576,
+            0,
+            -0.6215864445909034,
+            0.06061765217727828,
+            -0.7809966658989995,
+            0,
+            -1.9528666734695435,
+            3.9089417457580566,
+            -2.514308452606201,
+            1
+        ],
+        "removedPivot": [
+            0.06822105616459195,
+            -0.015748464771990545,
+            0.0892329720823195
+        ],
+        "axisCorrection": [
+            -1,
+            1,
+            -1
+        ],
+        "axisCorrectionDeterminant": 1,
+        "uniformScale": 0.6309226914519828,
+        "shaderGeometryScaleIncluded": false,
+        "weightSumRange": [
+            0.9999999133870006,
+            1.000000074505806
+        ],
+        "weights": "normalized per vertex before blended skin transform",
+        "normals": "original inverse-transpose blended skin normals, normalized and axis-corrected",
+        "textureCoordinatesRetained": false,
+        "skinRetained": false,
+        "animationRetained": false,
+        "defaultBaseColorMaterials": []
+    },
+    "sharedFrame": {
+        "pivot": "default-pose-aabb-center",
+        "localForward": "+Z",
+        "localUp": "+Y",
+        "normalizedLength": 2.6,
+        "bounds": {
+            "min": [
+                -0.3854491710662842,
+                -0.6234967708587646,
+                -1.2999999523162842
+            ],
+            "max": [
+                0.3854491710662842,
+                0.6234967708587646,
+                1.2999999523162842
+            ]
+        },
+        "recenteredPerLod": false,
+        "rescaledPerLod": false,
+        "shaderGeometryScaleIncluded": false
+    },
+    "welding": {
+        "sourceVertices": 1441,
+        "resultVertices": 411,
+        "key": "exact float32 position and RGB bits",
+        "positionalTolerance": 0,
+        "normalPolicy": "first source unit normal at each exact position/color; unlit only, not lighting-equivalent"
+    },
+    "levels": {
+        "reference": {
+            "asset": {
+                "id": "tuna-static-v1",
+                "species": "tuna",
+                "name": "Tuna",
+                "vertexCount": 1441,
+                "indexCount": 2259,
+                "triangleCount": 753,
+                "materialCount": 2,
+                "indexFormat": "uint16",
+                "vertexStride": 36,
+                "normalizedLength": 2.6,
+                "pivot": "default-pose-aabb-center",
+                "pose": "gltf-default-node-pose",
+                "localForward": "+Z",
+                "localUp": "+Y",
+                "colorEncoding": "linear-srgb",
+                "shading": "unlit-base-color",
+                "bounds": {
+                    "min": [
+                        -0.3854491710662842,
+                        -0.6234967708587646,
+                        -1.2999999523162842
+                    ],
+                    "max": [
+                        0.3854491710662842,
+                        0.6234967708587646,
+                        1.2999999523162842
+                    ]
+                },
+                "materialParts": [
+                    {
+                        "name": "Fish",
+                        "vertexOffset": 0,
+                        "vertexCount": 1077,
+                        "firstIndex": 0,
+                        "indexCount": 1743,
+                        "triangleCount": 581,
+                        "linearColor": [
+                            0.112953,
+                            0.175863,
+                            0.331326
+                        ],
+                        "baseColorSource": "authored-factor"
+                    },
+                    {
+                        "name": "FishUnderside",
+                        "vertexOffset": 1077,
+                        "vertexCount": 364,
+                        "firstIndex": 1743,
+                        "indexCount": 516,
+                        "triangleCount": 172,
+                        "linearColor": [
+                            0.428697,
+                            0.540626,
+                            0.633629
+                        ],
+                        "baseColorSource": "authored-factor"
+                    }
+                ],
+                "source": {
+                    "title": "Fish",
+                    "author": "rkuhlf",
+                    "url": "https://sketchfab.com/3d-models/fish-5a2b7976ef5c44658de22e98bf381277",
+                    "authorURL": "https://sketchfab.com/rkuhlf",
+                    "license": "CC-BY-4.0",
+                    "licenseURL": "https://creativecommons.org/licenses/by/4.0/"
+                },
+                "lod": {
+                    "variant": "fish-pack-lod-v1",
+                    "level": "reference",
+                    "selection": "fixed",
+                    "method": "source-default-pose",
+                    "trianglesSimplified": false,
+                    "cacheOptimized": false,
+                    "normalPolicy": "original inverse-transpose blended skin normals, normalized and axis-corrected"
+                }
+            },
+            "uploadBytes": {
+                "vertices": 51876,
+                "indices": 4518,
+                "total": 56394
+            },
+            "gpuUploadBytes": {
+                "vertices": 51876,
+                "indices": 4520,
+                "total": 56396,
+                "indexPadding": 2
+            },
+            "dataHashes": {
+                "vertexFloat32LE": "8a7f7e7b932da5d22228f89661ef9eae3a36ebfb43a96f816eeb4e9a589ae67f",
+                "indexUint16LE": "6e1ce3fa8f81c1b1abefbbf621a3fadc7691bcecb4bacd65918f3cb0978cb038"
+            }
+        },
+        "welded": {
+            "asset": {
+                "id": "tuna-welded-v1",
+                "species": "tuna",
+                "name": "Tuna",
+                "vertexCount": 411,
+                "indexCount": 2259,
+                "triangleCount": 753,
+                "materialCount": 2,
+                "indexFormat": "uint16",
+                "vertexStride": 36,
+                "normalizedLength": 2.6,
+                "pivot": "default-pose-aabb-center",
+                "pose": "gltf-default-node-pose",
+                "localForward": "+Z",
+                "localUp": "+Y",
+                "colorEncoding": "linear-srgb",
+                "shading": "unlit-base-color",
+                "bounds": {
+                    "min": [
+                        -0.3854491710662842,
+                        -0.6234967708587646,
+                        -1.2999999523162842
+                    ],
+                    "max": [
+                        0.3854491710662842,
+                        0.6234967708587646,
+                        1.2999999523162842
+                    ]
+                },
+                "materialParts": [
+                    {
+                        "name": "Fish",
+                        "vertexOffset": 0,
+                        "vertexCount": 300,
+                        "firstIndex": 0,
+                        "indexCount": 1743,
+                        "triangleCount": 581,
+                        "linearColor": [
+                            0.112953,
+                            0.175863,
+                            0.331326
+                        ],
+                        "baseColorSource": "authored-factor"
+                    },
+                    {
+                        "name": "FishUnderside",
+                        "vertexOffset": 300,
+                        "vertexCount": 111,
+                        "firstIndex": 1743,
+                        "indexCount": 516,
+                        "triangleCount": 172,
+                        "linearColor": [
+                            0.428697,
+                            0.540626,
+                            0.633629
+                        ],
+                        "baseColorSource": "authored-factor"
+                    }
+                ],
+                "source": {
+                    "title": "Fish",
+                    "author": "rkuhlf",
+                    "url": "https://sketchfab.com/3d-models/fish-5a2b7976ef5c44658de22e98bf381277",
+                    "authorURL": "https://sketchfab.com/rkuhlf",
+                    "license": "CC-BY-4.0",
+                    "licenseURL": "https://creativecommons.org/licenses/by/4.0/"
+                },
+                "lod": {
+                    "variant": "fish-pack-lod-v1",
+                    "level": "welded",
+                    "sourceId": "tuna-static-v1",
+                    "sourceVertexCount": 1441,
+                    "sourceTriangleCount": 753,
+                    "selection": "fixed",
+                    "normalPolicy": "first source unit normal at each exact position/color; unlit only, not lighting-equivalent",
+                    "method": "exact-position-color-weld",
+                    "trianglesSimplified": false,
+                    "cacheOptimized": false,
+                    "targetTriangleCount": 753,
+                    "measuredError": 0,
+                    "errorMetric": "exact triangle positions and colors"
+                }
+            },
+            "uploadBytes": {
+                "vertices": 14796,
+                "indices": 4518,
+                "total": 19314
+            },
+            "gpuUploadBytes": {
+                "vertices": 14796,
+                "indices": 4520,
+                "total": 19316,
+                "indexPadding": 2
+            },
+            "dataHashes": {
+                "vertexFloat32LE": "f22fe3a3fd0305530f9da71031c1ed0dfc5e0b77dce8ad47b08ce7d7cd4f7125",
+                "indexUint16LE": "c48ce986302509b150cdf4d95db5d4a371c54edf9c4be693fe9ff8f50d8532c8"
+            }
+        },
+        "medium": {
+            "asset": {
+                "id": "tuna-medium-v1",
+                "species": "tuna",
+                "name": "Tuna",
+                "vertexCount": 121,
+                "indexCount": 597,
+                "triangleCount": 199,
+                "materialCount": 2,
+                "indexFormat": "uint16",
+                "vertexStride": 36,
+                "normalizedLength": 2.6,
+                "pivot": "default-pose-aabb-center",
+                "pose": "gltf-default-node-pose",
+                "localForward": "+Z",
+                "localUp": "+Y",
+                "colorEncoding": "linear-srgb",
+                "shading": "unlit-base-color",
+                "bounds": {
+                    "min": [
+                        -0.3854491710662842,
+                        -0.6234967708587646,
+                        -1.2999999523162842
+                    ],
+                    "max": [
+                        0.3854491710662842,
+                        0.6234967708587646,
+                        1.2999999523162842
+                    ]
+                },
+                "materialParts": [
+                    {
+                        "name": "Fish",
+                        "vertexOffset": 0,
+                        "vertexCount": 82,
+                        "firstIndex": 0,
+                        "indexCount": 435,
+                        "triangleCount": 145,
+                        "linearColor": [
+                            0.112953,
+                            0.175863,
+                            0.331326
+                        ],
+                        "baseColorSource": "authored-factor"
+                    },
+                    {
+                        "name": "FishUnderside",
+                        "vertexOffset": 82,
+                        "vertexCount": 39,
+                        "firstIndex": 435,
+                        "indexCount": 162,
+                        "triangleCount": 54,
+                        "linearColor": [
+                            0.428697,
+                            0.540626,
+                            0.633629
+                        ],
+                        "baseColorSource": "authored-factor"
+                    }
+                ],
+                "source": {
+                    "title": "Fish",
+                    "author": "rkuhlf",
+                    "url": "https://sketchfab.com/3d-models/fish-5a2b7976ef5c44658de22e98bf381277",
+                    "authorURL": "https://sketchfab.com/rkuhlf",
+                    "license": "CC-BY-4.0",
+                    "licenseURL": "https://creativecommons.org/licenses/by/4.0/"
+                },
+                "lod": {
+                    "variant": "fish-pack-lod-v1",
+                    "level": "medium",
+                    "sourceId": "tuna-static-v1",
+                    "sourceVertexCount": 1441,
+                    "sourceTriangleCount": 753,
+                    "selection": "fixed",
+                    "normalPolicy": "first source unit normal at each exact position/color; unlit only, not lighting-equivalent",
+                    "method": "meshoptimizer-attribute-simplification",
+                    "meshoptimizerVersion": "1.3.0",
+                    "trianglesSimplified": true,
+                    "cacheOptimized": true,
+                    "targetTriangleCount": 200,
+                    "targetError": 0.016,
+                    "measuredError": 0.012857884168624878,
+                    "errorMetric": "normalized combined position and RGB approximation; not a pixel bound",
+                    "attributeWeights": [
+                        1,
+                        1,
+                        1
+                    ],
+                    "flags": [
+                        "Permissive"
+                    ],
+                    "lockMaterialBoundaries": false,
+                    "preserveMaterialParts": [],
+                    "lockedVertices": 33,
+                    "protectedSourceTriangles": [
+                        11,
+                        26,
+                        184,
+                        244,
+                        258,
+                        305,
+                        308,
+                        571,
+                        587,
+                        597,
+                        679
+                    ],
+                    "sourceColorComponents": [
+                        {
+                            "material": "Fish",
+                            "sourceTriangleCount": 539,
+                            "protectedSourceTriangle": 308
+                        },
+                        {
+                            "material": "Fish",
+                            "sourceTriangleCount": 21,
+                            "protectedSourceTriangle": 244
+                        },
+                        {
+                            "material": "Fish",
+                            "sourceTriangleCount": 21,
+                            "protectedSourceTriangle": 571
+                        },
+                        {
+                            "material": "FishUnderside",
+                            "sourceTriangleCount": 172,
+                            "protectedSourceTriangle": 679
+                        }
+                    ],
+                    "positionsUpdated": false,
+                    "colorsUpdated": false,
+                    "outputPaletteValidated": true
+                }
+            },
+            "uploadBytes": {
+                "vertices": 4356,
+                "indices": 1194,
+                "total": 5550
+            },
+            "gpuUploadBytes": {
+                "vertices": 4356,
+                "indices": 1196,
+                "total": 5552,
+                "indexPadding": 2
+            },
+            "dataHashes": {
+                "vertexFloat32LE": "7d23e29ba6220d8f894eed787c03a6b0f1077c56711d4982769643be73d68c5d",
+                "indexUint16LE": "700716527e9e96d5333a64606ebb8f2d61db1fef5cd2699a0737dd21ca4f10d1"
+            }
+        },
+        "low": {
+            "asset": {
+                "id": "tuna-low-v1",
+                "species": "tuna",
+                "name": "Tuna",
+                "vertexCount": 78,
+                "indexCount": 348,
+                "triangleCount": 116,
+                "materialCount": 2,
+                "indexFormat": "uint16",
+                "vertexStride": 36,
+                "normalizedLength": 2.6,
+                "pivot": "default-pose-aabb-center",
+                "pose": "gltf-default-node-pose",
+                "localForward": "+Z",
+                "localUp": "+Y",
+                "colorEncoding": "linear-srgb",
+                "shading": "unlit-base-color",
+                "bounds": {
+                    "min": [
+                        -0.3854491710662842,
+                        -0.6234967708587646,
+                        -1.2999999523162842
+                    ],
+                    "max": [
+                        0.3854491710662842,
+                        0.6234967708587646,
+                        1.2999999523162842
+                    ]
+                },
+                "materialParts": [
+                    {
+                        "name": "Fish",
+                        "vertexOffset": 0,
+                        "vertexCount": 53,
+                        "firstIndex": 0,
+                        "indexCount": 255,
+                        "triangleCount": 85,
+                        "linearColor": [
+                            0.112953,
+                            0.175863,
+                            0.331326
+                        ],
+                        "baseColorSource": "authored-factor"
+                    },
+                    {
+                        "name": "FishUnderside",
+                        "vertexOffset": 53,
+                        "vertexCount": 25,
+                        "firstIndex": 255,
+                        "indexCount": 93,
+                        "triangleCount": 31,
+                        "linearColor": [
+                            0.428697,
+                            0.540626,
+                            0.633629
+                        ],
+                        "baseColorSource": "authored-factor"
+                    }
+                ],
+                "source": {
+                    "title": "Fish",
+                    "author": "rkuhlf",
+                    "url": "https://sketchfab.com/3d-models/fish-5a2b7976ef5c44658de22e98bf381277",
+                    "authorURL": "https://sketchfab.com/rkuhlf",
+                    "license": "CC-BY-4.0",
+                    "licenseURL": "https://creativecommons.org/licenses/by/4.0/"
+                },
+                "lod": {
+                    "variant": "fish-pack-lod-v1",
+                    "level": "low",
+                    "sourceId": "tuna-static-v1",
+                    "sourceVertexCount": 1441,
+                    "sourceTriangleCount": 753,
+                    "selection": "fixed",
+                    "normalPolicy": "first source unit normal at each exact position/color; unlit only, not lighting-equivalent",
+                    "method": "meshoptimizer-attribute-simplification",
+                    "meshoptimizerVersion": "1.3.0",
+                    "trianglesSimplified": true,
+                    "cacheOptimized": true,
+                    "targetTriangleCount": 120,
+                    "targetError": 0.03,
+                    "measuredError": 0.022622214630246162,
+                    "errorMetric": "normalized combined position and RGB approximation; not a pixel bound",
+                    "attributeWeights": [
+                        1,
+                        1,
+                        1
+                    ],
+                    "flags": [
+                        "Permissive"
+                    ],
+                    "lockMaterialBoundaries": false,
+                    "preserveMaterialParts": [],
+                    "lockedVertices": 33,
+                    "protectedSourceTriangles": [
+                        11,
+                        26,
+                        184,
+                        244,
+                        258,
+                        305,
+                        308,
+                        571,
+                        587,
+                        597,
+                        679
+                    ],
+                    "sourceColorComponents": [
+                        {
+                            "material": "Fish",
+                            "sourceTriangleCount": 539,
+                            "protectedSourceTriangle": 308
+                        },
+                        {
+                            "material": "Fish",
+                            "sourceTriangleCount": 21,
+                            "protectedSourceTriangle": 244
+                        },
+                        {
+                            "material": "Fish",
+                            "sourceTriangleCount": 21,
+                            "protectedSourceTriangle": 571
+                        },
+                        {
+                            "material": "FishUnderside",
+                            "sourceTriangleCount": 172,
+                            "protectedSourceTriangle": 679
+                        }
+                    ],
+                    "positionsUpdated": false,
+                    "colorsUpdated": false,
+                    "outputPaletteValidated": true
+                }
+            },
+            "uploadBytes": {
+                "vertices": 2808,
+                "indices": 696,
+                "total": 3504
+            },
+            "gpuUploadBytes": {
+                "vertices": 2808,
+                "indices": 696,
+                "total": 3504,
+                "indexPadding": 0
+            },
+            "dataHashes": {
+                "vertexFloat32LE": "b2d4a2cf771a964e197c4dcc4e49184c9acf040d4acf25365ca784b5941366a4",
+                "indexUint16LE": "a235c13f880fe397cc30f3477cff69a637356aba4ede4e66ac22f3c2ae479772"
+            }
+        }
+    }
+}

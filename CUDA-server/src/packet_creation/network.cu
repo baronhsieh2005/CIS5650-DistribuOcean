@@ -447,9 +447,13 @@ __global__ void kernCapVisibleCounts(uint32_t phoneCount, int32_t *visibleCounts
   }
 }
 
-__device__ int16_t quantizeNetworkDelta(float delta) {
-  const int quantized = static_cast<int>(roundf(delta / networkPositionDeltaScale));
-  return static_cast<int16_t>(imax(-0x8000, imin(0x7FFF, quantized)));
+__device__ bool tryQuantizeNetworkDelta(float delta, int16_t &result) {
+  const float quantized = roundf(delta / networkPositionDeltaScale);
+  if (!(quantized >= -32768.0f && quantized <= 32767.0f)) {
+    return false;
+  }
+  result = static_cast<int16_t>(quantized);
+  return true;
 }
 
 __device__ void markUpdateSlotFree(Boids::UpdateBoidData &update) {
@@ -551,6 +555,11 @@ __global__ void kernBuildNetworkPackets(uint32_t phoneCount, uint32_t currentEpo
   }
 
   const uint32_t currentBoidIndex = selectedBoidIndicesByPhone[phoneIndex][selectedRank];
+  const glm::vec3 &position = boidPositions[currentBoidIndex];
+  if (!isfinite(position.x) || !isfinite(position.y) || !isfinite(position.z)) {
+    newBoidFlagsByPhone[phoneIndex][selectedRank] = 0;
+    return;
+  }
 #if SIMULATION_TYPE == GLINT_SIMULATION
   const uint32_t stableBoidId = currentBoidIndex;
 #else
@@ -561,10 +570,14 @@ __global__ void kernBuildNetworkPackets(uint32_t phoneCount, uint32_t currentEpo
     newBoidFlagsByPhone[phoneIndex][selectedRank] = 0;
     // Existing boid: encode current position relative to the client's estimate.
     glm::vec3 &clientPosition = clientPositionsByPhone[phoneIndex][slotInPacket];
-    const glm::vec3 delta = boidPositions[currentBoidIndex] - clientPosition;
-    int16_t deltaX = quantizeNetworkDelta(delta.x);
-    int16_t deltaY = quantizeNetworkDelta(delta.y);
-    int16_t deltaZ = quantizeNetworkDelta(delta.z);
+    const glm::vec3 delta = position - clientPosition;
+    int16_t deltaX, deltaY, deltaZ;
+    if (!tryQuantizeNetworkDelta(delta.x, deltaX) ||
+        !tryQuantizeNetworkDelta(delta.y, deltaY) ||
+        !tryQuantizeNetworkDelta(delta.z, deltaZ)) {
+      newBoidFlagsByPhone[phoneIndex][selectedRank] = 1;
+      return;
+    }
     if (deltaX == -1 && deltaY == -1 && deltaZ == -1) {
       deltaZ = -2;
     }

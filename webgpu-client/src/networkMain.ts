@@ -8,8 +8,11 @@ import { defaultNetworkUrl } from './network/networkUrl';
 import { PACKED_UPDATE_BOID_BYTES, PACKED_NEW_BOID_BYTES } from './network/cudaPacket';
 import { configureCanvas, initWebGPU } from './renderer';
 import { NetworkRenderer } from './renderers/networkRenderer';
+import { createFishPackGeometry, FISH_PACK_INFO } from './assets/fishGeometry';
+import { NETWORK_GEOMETRY_SCALE, NETWORK_HEADING_DEADBAND_STEPS, NETWORK_SCENE_UP } from './config';
 import { checkedGpuWork } from './renderers/networkDecoder';
 import { NetworkStage } from './stage/networkStage';
+import { networkSwimmingReport, selectNetworkSwimming } from './stage/networkSwimming';
 import { packetDecodeComputeSrc } from './shaders/shaders';
 import type { CameraPose } from './network/sessionWire';
 
@@ -61,6 +64,19 @@ async function connect(): Promise<void> {
         throw new Error('interpolate must be 0 or 1 and specified only once');
     }
     const interpolate = interpolateParams[0] !== '0';
+    const swim = selectNetworkSwimming(params);
+    const swimming = networkSwimmingReport(swim);
+    const orientation = {
+        version: 1, representation: 'quaternion-xyzw', heading: 'decoded-displacement',
+        transport: 'shortest-swing', roll: 'transport',
+        interpolation: interpolate ? 'shortest-arc-nlerp' : 'none', firstUpdate: 'hold',
+        deadbandSteps: NETWORK_HEADING_DEADBAND_STEPS, railPolicy: 'hold',
+        sceneUp: [...NETWORK_SCENE_UP], unknown: 'scene-default',
+        geometry: FISH_PACK_INFO.id, geometryScale: NETWORK_GEOMETRY_SCALE,
+        speciesCount: FISH_PACK_INFO.speciesCount,
+    };
+    const mesh = { ...FISH_PACK_INFO, geometryScale: NETWORK_GEOMETRY_SCALE,
+        scaledLength: FISH_PACK_INFO.normalizedLength * NETWORK_GEOMETRY_SCALE };
     const captureParam = params.get('capture');
     const captureSequence = captureParam === null ? undefined : Number(captureParam);
     if (captureParam !== null && (!/^\d+$/.test(captureParam) || !Number.isSafeInteger(captureSequence) ||
@@ -71,6 +87,7 @@ async function connect(): Promise<void> {
     let cameraIndex = -1;
     let assignedCapacity = 0;
     let expectedClients = 0;
+    let colorTargetFormat: GPUTextureFormat | undefined;
     let stage: NetworkStage | undefined;
     let presentationReport: ReturnType<NetworkStage['presentationReport']> | undefined;
     let reference: ClientReference | undefined;
@@ -85,7 +102,9 @@ async function connect(): Promise<void> {
         `Waiting for reference sequence ${captureSequence}`, `client-reference-${captureSequence}.json`, () => reference);
     if (referenceButton) referenceButton.disabled = true;
     addReportButton('Download session diagnostics (S1)', 'session-diagnostics.json', () => ({
-        version: 1, renderer: 'webxr', benchmarkVariant: 'i1-webxr-v1',
+        version: 1, renderer: 'webxr', benchmarkVariant: 'fish-pack-webxr-v1', orientation,
+        mesh: { ...mesh, colorTargetFormat: colorTargetFormat ?? null },
+        swimming,
         interpolation: { enabled: interpolate, method: 'linear-position', timing: 'decode-completion-interval' },
         endpoint: endpoint.href, cameraIndex, slotCapacity: assignedCapacity, expectedClients,
         userAgent: navigator.userAgent, status: status.textContent,
@@ -93,9 +112,11 @@ async function connect(): Promise<void> {
         sessionDiagnostics: diagnostics.report(performance.now()),
         presentation: presentationReport ?? stage?.presentationReport() ?? null,
     }));
-    const benchmarkButton = benchmark ? addReportButton('Download I1 AR benchmark (5s warmup, 30s sample)',
+    const benchmarkButton = benchmark ? addReportButton('Download fish pack AR benchmark (5s warmup, 30s sample)',
         'network-benchmark.json', () => ({ version: 1, cameraIndex, slotCapacity: assignedCapacity, expectedClients, endpoint: endpoint.href,
-            renderer: 'webxr', benchmarkVariant: 'i1-webxr-v1',
+            renderer: 'webxr', benchmarkVariant: 'fish-pack-webxr-v1', orientation,
+            mesh: { ...mesh, colorTargetFormat: colorTargetFormat ?? null },
+            swimming,
             interpolation: { enabled: interpolate, method: 'linear-position', timing: 'decode-completion-interval' },
             frameSource: 'XRSession.requestAnimationFrame', completionSource: 'GPUQueue.onSubmittedWorkDone',
             packetTiming: 'decode-completion', byteScope: 'N1 simulation messages only',
@@ -234,7 +255,7 @@ async function connect(): Promise<void> {
             cameraInfo.textContent = `Camera ${assignment.cameraIndex} · ${assignment.slotCapacity.toLocaleString()} slots · ${assignment.expectedClients} participants`;
             status.textContent = 'Initializing decoder and renderer';
             diagnostics.mark('decoder-initialization-started', performance.now());
-            stage = await NetworkStage.create(gpu, assignment.slotCapacity, packetDecodeComputeSrc, interpolate);
+            stage = await NetworkStage.create(gpu, assignment.slotCapacity, packetDecodeComputeSrc, interpolate, swim);
             if (stopped || client?.closed) {
                 stage.dispose();
                 return;
@@ -243,14 +264,17 @@ async function connect(): Promise<void> {
             const networkStage = stage;
             diagnostics.mark('render-pipeline-construction-started', performance.now());
             await checkedGpuWork(gpu, async () => {
-                renderer = new NetworkRenderer(gpu, context, canvas, getXRColorFormat(), networkStage, renderRate,
-                    error => finish(error instanceof Error ? error.message : String(error)));
+                colorTargetFormat = getXRColorFormat();
+                renderer = new NetworkRenderer(gpu, context, canvas, colorTargetFormat, networkStage, renderRate,
+                    error => finish(error instanceof Error ? error.message : String(error)), undefined, createFishPackGeometry());
             });
             if (stopped) return;
             if (gpuFailure) throw new Error(gpuFailure);
             diagnostics.mark('render-pipeline-construction-completed', performance.now());
-            linkXRRenderer((pass, view, index, gravityView, aspect) => renderer?.drawXR(pass, view, index, gravityView, aspect) ?? false,
-                time => renderer?.prepareFrame(time));
+            linkXRRenderer(
+                (...args) => renderer?.drawXR(...args) ?? false,
+                time => renderer?.prepareFrame(time),
+            );
             if (!client?.closed) status.textContent = 'Ready · waiting for START';
         },
         onStarted: () => {

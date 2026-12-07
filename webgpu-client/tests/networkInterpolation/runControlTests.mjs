@@ -14,7 +14,8 @@ for (const directory of ['.xr-test/client', '.render-test/client']) {
     const compile = spawnSync(process.execPath, [compiler,
         '--target', 'ES2022', '--module', 'commonjs', '--moduleResolution', 'node', '--noCheck',
         '--rootDir', source, '--outDir', output,
-        resolve(source, 'stage/networkStage.ts'), resolve(source, 'renderers/networkRenderer.ts')],
+        resolve(source, 'stage/networkStage.ts'), resolve(source, 'renderers/networkRenderer.ts'),
+        resolve(source, 'renderers/boidRenderer.ts')],
     { cwd: root, stdio: 'inherit' });
     if (compile.error) console.error(compile.error.message);
     if (compile.status !== 0) process.exit(compile.status ?? 1);

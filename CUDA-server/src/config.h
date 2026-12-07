@@ -4,7 +4,7 @@
 
 // Scene and camera setup.
 inline constexpr int N_FOR_VIS = 200000;
-inline constexpr float DT = 0.2f;
+inline constexpr float DT = 0.02f;
 inline constexpr uint32_t NUM_VIRTUAL_CAMERAS = 100;
 // Camera offsets within the interior of the boids' starting regions.
 inline constexpr float VIRTUAL_CAMERA_POSITION_EXTENT = 45.0f;

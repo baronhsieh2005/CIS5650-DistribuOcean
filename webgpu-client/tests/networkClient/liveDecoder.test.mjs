@@ -1,6 +1,6 @@
 import { NetworkClient } from '../../src/network/networkClient.ts';
 import { createNetworkDecoder, decodeNetworkPacket } from '../../src/renderers/networkDecoder.ts';
-import shaderSource from '../../src/shaders/parse_packet_compute.wgsl?raw';
+import { packetDecodeComputeSrc as shaderSource } from '../../src/shaders/shaders.ts';
 
 const result = document.querySelector('#result');
 const targetPackets = 12;

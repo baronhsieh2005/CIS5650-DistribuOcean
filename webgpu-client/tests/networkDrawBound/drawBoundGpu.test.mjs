@@ -1,6 +1,6 @@
 import { NetworkStage } from '../../src/stage/networkStage.ts';
 import { checkedGpuWork } from '../../src/renderers/networkDecoder.ts';
-import { BoidRenderer } from '../../src/renderers/boidRenderer.ts';
+import { NetworkBoidRenderer } from '../../src/renderers/networkBoidRenderer.ts';
 import { packetDecodeComputeSrc } from '../../src/shaders/shaders.ts';
 import { initWebGPU } from '../../src/renderer.ts';
 
@@ -136,7 +136,7 @@ async function run() {
         stage = await NetworkStage.create(device, capacity, packetDecodeComputeSrc);
         assert(!stage.renderable && stage.drawState.completedSequence === null, 'Unpublished stage became renderable');
         await checkedGpuWork(device, async () => {
-            renderer = new BoidRenderer(device, context, canvas, stage.camera, 'rgba8unorm', stage.interpolation);
+            renderer = new NetworkBoidRenderer(device, context, canvas, stage.camera, 'rgba8unorm', stage.interpolation);
         });
 
         const cases = [

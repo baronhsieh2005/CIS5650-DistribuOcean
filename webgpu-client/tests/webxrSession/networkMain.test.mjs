@@ -169,6 +169,13 @@ function packet(sequence = 0) {
 const stereoFrame = { tracked: true, viewCount: 2, drawnViews: 2, submitted: true,
     viewports: [{ width: 640, height: 480 }, { width: 640, height: 480 }] };
 
+function orientationMetadata(enabled) {
+    return { version: 1, representation: 'quaternion-xyzw', heading: 'decoded-displacement',
+        transport: 'shortest-swing', roll: 'transport', interpolation: enabled ? 'shortest-arc-nlerp' : 'none',
+        firstUpdate: 'hold', deadbandSteps: 4, railPolicy: 'hold', sceneUp: [0, 0, 1], unknown: 'scene-default',
+        geometry: 'indexed-tetrahedron', geometryScale: 0.25, vertexCount: 12, indexCount: 12 };
+}
+
 afterEach(() => {
     for (const [filename, original] of cachedModules) {
         if (original) require.cache[filename] = original;
@@ -258,8 +265,9 @@ test('benchmark observes actual XR hooks, decode completions and separate visibi
     r.setTime(6500);
     const report = r.report();
     assert.equal(report.renderer, 'webxr');
-    assert.equal(report.benchmarkVariant, 'i1-webxr-v1');
+    assert.equal(report.benchmarkVariant, 'b2-webxr-v1');
     assert.deepEqual(report.interpolation, { enabled: true, method: 'linear-position', timing: 'decode-completion-interval' });
+    assert.deepEqual(report.orientation, orientationMetadata(true));
     assert.equal(report.canvasIsXRTarget, false);
     assert.equal(report.packetTiming, 'decode-completion');
     assert.equal(report.submittedFrames, 1);
@@ -368,7 +376,8 @@ test('I1 mode defaults on, accepts only explicit 0 or 1, and labels each exporte
         r.xrPrepare(6132);
         assert.deepEqual(r.events.filter(event => event[0] === 'prepareFrame'), [['prepareFrame', 6132]]);
         assert.deepEqual(r.report().interpolation, { enabled, method: 'linear-position', timing: 'decode-completion-interval' });
-        assert.equal(r.report().benchmarkVariant, 'i1-webxr-v1');
+        assert.equal(r.report().benchmarkVariant, 'b2-webxr-v1');
+        assert.deepEqual(r.report().orientation, orientationMetadata(enabled));
         assert.equal(r.count('canvasStart'), 0);
     }
 });
@@ -436,7 +445,8 @@ test('S1 diagnostics can be downloaded before START and after an XR startup reje
     assert.equal(report.sessionStopReason, 'Controlled XR startup failure');
     assert.equal(report.sessionDiagnostics.stop.reason, 'Controlled XR startup failure');
     assert.equal(report.sessionDiagnostics.packets.receivedRaw.count, 0);
-    assert.equal(report.benchmarkVariant, 'i1-webxr-v1');
+    assert.equal(report.benchmarkVariant, 'b2-webxr-v1');
+    assert.deepEqual(report.orientation, orientationMetadata(true));
 });
 
 test('S1 lifetime decode and XR observations survive a failure during benchmark warmup', async () => {

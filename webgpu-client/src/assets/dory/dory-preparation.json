@@ -1,0 +1,165 @@
+{
+    "version": 1,
+    "asset": {
+        "id": "dory-static-v1",
+        "vertexCount": 1400,
+        "indexCount": 2106,
+        "triangleCount": 702,
+        "materialCount": 3,
+        "indexFormat": "uint16",
+        "vertexStride": 36,
+        "normalizedLength": 2.6,
+        "pivot": "default-pose-aabb-center",
+        "pose": "gltf-default-node-pose",
+        "localForward": "+Z",
+        "localUp": "+Y",
+        "colorEncoding": "linear-srgb",
+        "shading": "unlit-base-color",
+        "bounds": {
+            "min": [
+                -0.31279027462005615,
+                -0.5496854782104492,
+                -1.2999999523162842
+            ],
+            "max": [
+                0.31279027462005615,
+                0.5496854782104492,
+                1.2999999523162842
+            ]
+        },
+        "materialParts": [
+            {
+                "name": "DoryBlue",
+                "vertexOffset": 0,
+                "vertexCount": 842,
+                "firstIndex": 0,
+                "indexCount": 1332,
+                "triangleCount": 444,
+                "linearColor": [
+                    0.0256253,
+                    0.0811716,
+                    0.726541
+                ]
+            },
+            {
+                "name": "DoryYellow",
+                "vertexOffset": 842,
+                "vertexCount": 212,
+                "firstIndex": 1332,
+                "indexCount": 312,
+                "triangleCount": 104,
+                "linearColor": [
+                    0.8,
+                    0.675619,
+                    0.0369308
+                ]
+            },
+            {
+                "name": "DoryBlack",
+                "vertexOffset": 1054,
+                "vertexCount": 346,
+                "firstIndex": 1644,
+                "indexCount": 462,
+                "triangleCount": 154,
+                "linearColor": [
+                    0.0122146,
+                    0.0119414,
+                    0.0159432
+                ]
+            }
+        ],
+        "source": {
+            "title": "Fish",
+            "author": "rkuhlf",
+            "url": "https://sketchfab.com/3d-models/fish-5a2b7976ef5c44658de22e98bf381277",
+            "authorURL": "https://sketchfab.com/rkuhlf",
+            "license": "CC-BY-4.0",
+            "licenseURL": "https://creativecommons.org/licenses/by/4.0/"
+        }
+    },
+    "sourceFiles": {
+        "scene.gltf": "7a7bba7cbb0fb1d26604ab9f5091c48b2802d4a2157074c42543f3ef74b02a9c",
+        "scene.bin": "8af2079289fd6babea40586d9abc23c5ffd6c668fb69d9477d57c49353af9206",
+        "license.txt": "3c95aa0f150208d4bc65aee996f2621fd9645e5b746d26a47715f6239b2ed717"
+    },
+    "selection": {
+        "rootNode": 50,
+        "skinIndex": 3,
+        "meshNodes": [
+            54,
+            55,
+            56
+        ],
+        "meshes": [
+            7,
+            8,
+            9
+        ]
+    },
+    "preparation": {
+        "animationSampled": false,
+        "sourceDefaultPoseBounds": {
+            "min": [
+                -0.4613178230561841,
+                -1.006251529178003,
+                -1.9326156246659383
+            ],
+            "max": [
+                0.5290498367008072,
+                0.7341820676482707,
+                2.183490382734725
+            ]
+        },
+        "removedArmatureWorldTransform": [
+            0.963046905684241,
+            0.2693213159144518,
+            -0.0025857776618602724,
+            0,
+            -0.20160110638589115,
+            0.7271909154451284,
+            0.6561633686804382,
+            0,
+            0.17859913593294094,
+            -0.6313948061935448,
+            0.7546144362227791,
+            0,
+            -2.5229294300079346,
+            2.6926283836364746,
+            3.8127152919769287,
+            1
+        ],
+        "removedPivot": [
+            0.033866006822311556,
+            -0.13603473076486616,
+            0.12543737903439345
+        ],
+        "axisCorrection": [
+            -1,
+            1,
+            -1
+        ],
+        "axisCorrectionDeterminant": 1,
+        "uniformScale": 0.6316649754222219,
+        "shaderGeometryScaleIncluded": false,
+        "weightSumRange": [
+            0.9999999143183231,
+            1.0000000819563866
+        ],
+        "weights": "normalized per vertex before blending to remove float32 sum error",
+        "normals": "inverse-transpose of the blended fish-local transform, then unit normalization and axis correction",
+        "verticesWelded": false,
+        "trianglesSimplified": false,
+        "textureCoordinatesRetained": false,
+        "skinRetained": false,
+        "animationRetained": false
+    },
+    "uploadBytes": {
+        "vertices": 50400,
+        "indices": 4212,
+        "total": 54612
+    },
+    "dataHashes": {
+        "vertexFloat32LE": "4418b68f65a3135d0ef7f9f017cec2972af972051afafab25033aef813129b43",
+        "indexUint16LE": "773a0eb28de639f26ef8a825c8fb4f9ae651b6ba451cad5de291e6ec62805f65"
+    }
+}

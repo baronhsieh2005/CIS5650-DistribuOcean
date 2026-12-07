@@ -3,11 +3,12 @@ import { XR_SIMULATION_UNITS_PER_METER } from '../config';
 import type { TrackingView } from '../webxr/startup';
 import { Renderer } from '../renderer';
 import type { NetworkDrawState, NetworkPresentationGeneration, NetworkStage } from '../stage/networkStage';
-import { BoidRenderer } from './boidRenderer';
+import { NetworkBoidRenderer } from './networkBoidRenderer';
+import type { NetworkBoidGeometryInput } from './networkBoidGeometry';
 import { WaterRenderer } from './waterRenderer';
 
 export class NetworkRenderer extends Renderer {
-    private readonly boidRenderer: BoidRenderer;
+    private readonly boidRenderer: NetworkBoidRenderer;
     private readonly waterRenderer: WaterRenderer;
     private readonly xrCameras: Array<{ buffer: GPUBuffer; bindGroup: GPUBindGroup }> = [];
     private framePending = false;
@@ -20,10 +21,16 @@ export class NetworkRenderer extends Renderer {
         private readonly canvas: HTMLCanvasElement, format: GPUTextureFormat,
         private readonly stage: NetworkStage, private readonly renderRate: HTMLElement,
         private readonly onFailure: (error: unknown) => void,
-        private readonly onFrameEvent?: (event: 'submit' | 'complete', time: number) => void) {
+        private readonly onFrameEvent?: (event: 'submit' | 'complete', time: number) => void,
+        geometry?: NetworkBoidGeometryInput) {
         super();
-        this.boidRenderer = new BoidRenderer(device, context, canvas, stage.camera, format, stage.interpolation);
-        this.waterRenderer = new WaterRenderer(device, format);
+        this.boidRenderer = new NetworkBoidRenderer(device, context, canvas, stage.camera, format, stage.interpolation, geometry);
+        try {
+            this.waterRenderer = new WaterRenderer(device, format);
+        } catch (error) {
+            this.boidRenderer.destroy();
+            throw error;
+        }
     }
 
     prepareFrame(time: number): NetworkDrawState {

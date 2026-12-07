@@ -29,7 +29,7 @@ fn makeBoidVertex(vertexIndex: u32, boid: BoidVertex) -> VertexOutput {
     let forward = select(vec2<f32>(1.0, 0.0), screenVelocity * inverseSqrt(max(length2, 0.000001)), length2 > 0.000001);
     let side = vec2<f32>(-forward.y, forward.x);
     let local = triangle[vertexIndex];
-    let offset = (forward * local.x + side * local.y) * 0.25;
+    let offset = (forward * local.x + side * local.y) * 0.5;
     let worldPosition = boid.position.xyz + camera.right.xyz * offset.x + camera.up.xyz * offset.y;
     let clip = camera.viewProjection * vec4<f32>(worldPosition, 1.0);
     let color = clamp(abs(velocity) * 0.6 + vec3<f32>(0.28, 0.48, 0.67), vec3<f32>(0.1), vec3<f32>(1.0));

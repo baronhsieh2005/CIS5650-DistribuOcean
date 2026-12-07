@@ -1,6 +1,6 @@
 import { NetworkBoidState } from '../../src/renderers/networkBoidState.ts';
 import { createPacketAcknowledgment } from '../../src/network/sessionWire.ts';
-import shaderSource from '../../src/shaders/parse_packet_compute.wgsl?raw';
+import { packetDecodeComputeSrc as shaderSource } from '../../src/shaders/shaders.ts';
 
 const result = document.querySelector('#result');
 const capacity = 257;
@@ -98,7 +98,7 @@ async function run() {
     near(values[10], 10, 'Polar Z');
     near(values[11], 1, 'Polar active');
     near(values[256 * 8 + 3], 1, 'Second workgroup active');
-    near(values[4], 0, 'New boid has no inferred direction');
+    assert(values.slice(4, 8).every(value => value === 0), 'New boid has an inferred orientation');
     result.textContent += '\nPASS: view/polar decode and initialization across workgroups';
 
     state.compute(packet(1, makeUpdates(2, [[0, 1024, -512, 0], [1, 0, 0, 0]])));
@@ -106,27 +106,36 @@ async function run() {
     const previous = await readState(device, state.previousState);
     near(values[0], -10 / Math.sqrt(3) + 1, 'Delta X');
     near(values[1], -10 / Math.sqrt(3) - 0.5, 'Delta Y');
-    near(values[4], 1 / Math.sqrt(1.25), 'Direction X');
-    near(values[5], -0.5 / Math.sqrt(1.25), 'Direction Y');
+    assert(values.slice(4, 8).every(value => value === 0), 'First correction established an unreliable orientation');
     assert(values.slice(256 * 8, 257 * 8).every(value => value === 0), 'Trailing slot was not cleared');
     near(previous[256 * 8 + 3], 1, 'Previous state retained');
-    result.textContent += '\nPASS: signed deltas, direction, trailing removal and previous state';
+    state.compute(packet(2, makeUpdates(2, [[0, 1024, -512, 0], [1, 0, 0, 0]])));
+    values = await readState(device, state.nextState);
+    near(values[0], -10 / Math.sqrt(3) + 2, 'Second delta X');
+    near(values[1], -10 / Math.sqrt(3) - 1, 'Second delta Y');
+    const [qx, qy, qz, qw] = values.slice(4, 8);
+    near(Math.hypot(qx, qy, qz, qw), 1, 'Quaternion unit norm');
+    // Independent expansion of q * local +Z * inverse(q).
+    near(2 * (qx * qz + qw * qy), 1 / Math.sqrt(1.25), 'Quaternion forward X');
+    near(2 * (qy * qz - qw * qx), -0.5 / Math.sqrt(1.25), 'Quaternion forward Y');
+    near(1 - 2 * (qx * qx + qy * qy), 0, 'Quaternion forward Z');
+    result.textContent += '\nPASS: signed deltas, first-correction hold, quaternion heading, trailing removal and previous state';
 
-    state.compute(packet(2, makeUpdates(2, [[1, 0, 0, 0]]), [[0x8000, 0, 255, 32768]]));
+    state.compute(packet(3, makeUpdates(2, [[1, 0, 0, 0]]), [[0x8000, 0, 255, 32768]]));
     values = await readState(device, state.nextState);
     near(values[2], 10 * 32768 / 65535, 'Reassigned slot absolute position');
     near(values[3], 1, 'Reassigned slot active');
-    assert(values.slice(4, 8).every(value => value === 0), 'Reassigned slot inherited old direction');
-    state.compute(packet(3, makeUpdates(1, [[0, 0, 0, 0]])));
+    assert(values.slice(4, 8).every(value => value === 0), 'Reassigned slot inherited old orientation');
+    state.compute(packet(4, makeUpdates(1, [[0, 0, 0, 0]])));
     values = await readState(device, state.nextState);
     near(values[11], 0, 'Trailing slot 1 inactive');
-    state.compute(packet(4, makeUpdates(0)));
+    state.compute(packet(5, makeUpdates(0)));
     values = await readState(device, state.nextState);
     assert(values.every(value => value === 0), 'Empty update left stale state');
     result.textContent += '\nPASS: same-slot reuse, shrinking and zero-length updates';
 
-    expectThrows(() => state.compute(packet(6, makeUpdates(0))), 'Missing sequence was accepted');
-    expectThrows(() => state.compute(packet(5, makeUpdates(0))), 'Failed baseline was reused');
+    expectThrows(() => state.compute(packet(7, makeUpdates(0))), 'Missing sequence was accepted');
+    expectThrows(() => state.compute(packet(6, makeUpdates(0))), 'Failed baseline was reused');
     const duplicate = await makeState();
     duplicate.compute(packet(0, makeUpdates(0)));
     expectThrows(() => duplicate.compute(packet(0, makeUpdates(0))), 'Duplicate accepted');

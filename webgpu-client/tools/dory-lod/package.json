@@ -1,0 +1,10 @@
+{
+  "name": "distribuocean-dory-lod-preparation",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Offline preparation only; generated Dory meshes need no meshoptimizer runtime dependency.",
+  "dependencies": {
+    "meshoptimizer": "1.3.0"
+  }
+}
