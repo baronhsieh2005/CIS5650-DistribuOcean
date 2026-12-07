@@ -4,13 +4,14 @@ DistrubOcean
 **University of Pennsylvania, CIS 5650: GPU Programming and Architecture Final Project**
 
  Veer Kakar
-  * [LinkedIn](www.linkedin.com/in/VeerKakar), [personal website](https://veerkakar17.github.io/PortfolioWebsite)
+  * [LinkedIn](https://www.linkedin.com/in/VeerKakar), [personal website](https://veerkakar17.github.io/PortfolioWebsite)
 
  Baron Ping-Yeh Hsieh
   * [LinkedIn](https://www.linkedin.com/in/baron-ping-yeh-hsieh-976376290/), [Github](https://github.com/baronhsieh2005)
 * Tested on: Linux Fedora 44 (Dual Boot from Windows 11 Laptop), Intel Ultra 9 275HX, NVIDIA 5070 laptop + Google Chrome 158.0 on Windows 11, AMD Ryzen 9 7940HS w/ Radeon 780M Graphics, 16GB RAM, NVIDIA GeForce RTX 4060 Laptop GPU (Baron)
 
-<preview gifs>
+![](images/full-client.gif)
+![](images/global-glint.gif)
 
 # Overview
 
@@ -21,7 +22,7 @@ For this specific implementation, we focused on a common simplistic simulation a
 
 ## Background: Boids Simulation
 
-<basic boids GIF here>
+![](images/boids-demo.gif)
 
 The origin for this project is based on a Boids Flocking simulation, where each particle represents a single "boid". Every update, their velocity is updated according to 3 rules: cohesion (tendency to group up with other boids), separation (tendency to keep a certain distance from other boids), and alignment (tendency to move in the same direction as nearby boids).
 
@@ -219,7 +220,7 @@ As discussed in the feasibility probe, sending all visible boids' position and v
 
 ### Compressed Format
 
-![](compressed-boid-records.png)
+![](images/compressed-boid-records.png)
 
 Our compression format relies on 2 main packet buffers: the `UpdateBoidData` and `NewBoidData` packets.
 
@@ -244,7 +245,7 @@ It is worth noting that for the rest of this section, when we refer to a "slot" 
 #### Results
 
 After using this compression algorithm, compared to a standard 24 bytes per boid (12 bytes for position and velocity direction), we get the following comparison showcasing how much space we saved:
-![](packet-size-chart.png)
+![](images/packet-size-chart.png)
 
 ### Per-Phone State
 
@@ -330,7 +331,7 @@ We therefore created a 3D kernel invocation, over the packet boid slots, phones,
 Since each array could be greater than a block in size, we then do a scan over the sum totals of each block (stored during the original scan). It suffices to just do this once and not recursively given max size of our phone buffers.
 After this, we can do our final 3D scatter into our output array, making sure that our offset is taken by the sum of that index and the block's index in the block total array as an offset.
 
-By doing this, we were able to greatly speed up the overall performance by <ASDF PERFORMANCE ANALYSIS HERE>
+By doing this, we were able to greatly speed up the overall performance by over 14%.
 
 #### Removed per-phone distance sorting
 
@@ -372,6 +373,7 @@ To start, the naive implementation was to do a kernel over all boids, and then c
 For G-PICS, we split this into 2 different kernels, with the flow represented by the diagram here from the paper:
 
 ![](images/gpics-culling.png)
+(citation for paper can be found in Credits section)
 
 The first kernel determines which cameras can see each grid cell, and then the second kernel uses this information to create the actual output lists. We will go more into detail on both of these in the following 2 sections.
 
@@ -414,7 +416,9 @@ The reason we decided to do the tile creation loop first and then the warps walk
 ##### Performance Analysis
 
 After adding both of these optimizations, the performance can be seen in this graph below (with Naive culling as a baseline):
-![](culling-warp-optimized.png)
+![](images/culling-warp-optimized.png)
+
+As we see here our original implementation directly from the paper was suprisingly slower than our naive culling, but after adding Warp per query and reducing AtomicAdds, we have a very significant speedup.
 
 ## Optimized Dynamic Updating Octree (GLINT)
 
@@ -512,6 +516,8 @@ To prevent a thrashing-like scenario, we also made sure to have a significant ga
 
 ### Active Leaf and Merge Candidates lists
 
+![](images/glint-leaf-lists.png)
+
 Another detail ommitted by the paper was how to obtain these 2 lists parallized over for Split and Merge. The design we went with is as follows:
 First, during construction, this is build initialized as discussed in the `Tree Construction` second.
 For every subsequent update, we construct the `active_leaf` and `potential_leaf_parents` off of the previous frame's one.
@@ -560,11 +566,12 @@ For the actual G-PICS culling, we then just replaced the Uniform Grid in the ker
 
 The following are 3 graphs of the resulting performance of all 3 impementations (GLINT + GPICS, Uniform Grid + GPICS, and naive culling + Uniform Grid) at different camera counts:
 
-![](20cam-cull.png)
-![](100cam-cull.png)
-![](1000cam-cull.png)
+![](images/20cam-cull.png)
+![](images/100cam-cull.png)
+![](images/1000cam-cull.png)
 
-As we see here, although the pipeline is quicker at lower camera counts and lower boid counts with Uniform Grid + GPICS, as we extrapolate up our GLINT + GPICS ends up much quicker
+As we see here, although the pipeline is quicker at lower camera counts and lower boid counts with Uniform Grid + GPICS, as we extrapolate up our GLINT + GPICS ends up beating our Uniform Grid in performance.
+This is due to the increased overhead GLINT has compared to the lightweight uniform grid, but as we extrapolate up the improved partitioning and boid density shown with the GLINT tree ends up more optimal.
 
 ### Limitations
 
@@ -861,6 +868,8 @@ The draws are in [NetworkBoidRenderer](webgpu%2Dclient/src/renderers/networkBoid
 
 ### Procedural Swimming
 
+![](images/fish-movement.gif)
+
 The meshes are prepared as static geometry, so swimming adds a small sideways travelling wave in local space. We keep its clock separate from packet completion, since otherwise the tail motion would depend on when network updates happened to arrive.
 
 The existing 16 byte frame uniform is used as follows:
@@ -919,6 +928,8 @@ The new pipeline calculates the latest XR Pose as mentioned in the 6DOF section,
 
 ## Water Overlay
 
+![](images/full-client.gif)
+
 ### Limitations
 
 Before getting into the overlay itself, it is worth noting one major limitation we had with this immplementation. 
@@ -938,6 +949,8 @@ This is a screen-space effect and not done in 3D space due to limitations mentio
 
 ### God Rays
 
+![](images/god-rays.gif)
+
 Another feature we added is God Rays. These work by first layering one-dimensional noise to create broad and narrow light rays.
 
 Then, we use the current time to animate the pattern, and integrate it in with camera movement/rotation so it appears to be constant in 3D space.
@@ -945,6 +958,8 @@ Then, we use the current time to animate the pattern, and integrate it in with c
 We also added strength variability, so depending on looking direction the ray appears stronger or weaker.
 
 ### Worley Caustics
+
+![](images/caustics.gif)
 
 The final feature we implemented is adding caustics ontop of the water overlay. Due to limitations we were unable to render this ontop of the floor/other surfaces, so this is a screen-space 2D implementation.
 
@@ -1095,3 +1110,10 @@ We also size live packet resources from the session's configured participant cou
 
 # Credits
 
+- **G-PICS:** Nouri, Z., & Tu, Y.-C. (2018).
+  [GPU-Based Parallel Indexing for Concurrent Spatial Query Processing](https://doi.org/10.1145/3221269.3221296).
+  ACM SSDBM 2018.
+
+- **GLINT:** Teng, D., Nehe, A., Emanuel, P., Baig, F., Kong, J., & Wang, F. (2021).
+  [GPU-Based Real-time Contact Tracing at Scale](https://doi.org/10.1145/3474717.3483627).
+  ACM SIGSPATIAL 2021.
