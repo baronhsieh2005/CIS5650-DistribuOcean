@@ -5,7 +5,10 @@ DistrubOcean
 
  Veer Kakar
   * [LinkedIn](www.linkedin.com/in/VeerKakar), [personal website](https://veerkakar17.github.io/PortfolioWebsite)
-* Tested on: Linux Fedora 44 (Dual Boot from Windows 11 Laptop), Intel Ultra 9 275HX, NVIDIA 5070 laptop
+
+ Baron Ping-Yeh Hsieh
+  * [LinkedIn](https://www.linkedin.com/in/baron-ping-yeh-hsieh-976376290/), [Github](https://github.com/baronhsieh2005)
+* Tested on: Linux Fedora 44 (Dual Boot from Windows 11 Laptop), Intel Ultra 9 275HX, NVIDIA 5070 laptop + Google Chrome 158.0 on Windows 11, AMD Ryzen 9 7940HS w/ Radeon 780M Graphics, 16GB RAM, NVIDIA GeForce RTX 4060 Laptop GPU (Baron)
 
 <preview gifs>
 
@@ -697,6 +700,8 @@ This final step is the only operation that activates an empty slot. The quaterni
 
 If reconstruction fails, the slot stays inactive and the shader records the error. A position at the world origin is still allowed when it was initialized correctly, so we do not use zero coordinates themselves to decide whether a fish is valid.
 
+![](images/network_slot_lifecycle.png)
+
 Keeping new initialization after the update pass allows clearing/replacing a slot in the same packet without the old update overwriting the new position. The 3 passes and their cases are implemented in [parse_packet_compute.wgsl](webgpu%2Dclient/src/shaders/parse_packet_compute.wgsl).
 
 ### Accepting the GPU Result
@@ -715,6 +720,8 @@ For a successful packet, only the acceptance result is read back to the CPU, whi
 ## Keeping a Completed State for Rendering
 
 ### Presentation Banks
+
+![](images/network_presentation_banks.png)
 
 Another issue we need to handle is that the decoder keeps updating its buffers as packets arrive, while rendering still needs positions, camera information, and interpolation timing that belong to the same completed update. The design we went with is to keep 2 separate presentation banks, where one holds the state currently available to rendering and the other is used to prepare the next state.
 
