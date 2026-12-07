@@ -57,7 +57,7 @@ export class NetworkStage {
     }
 
     static async create(device: GPUDevice, slotCapacity: number, shaderSource: string,
-        interpolate = true): Promise<NetworkStage> {
+        interpolate = true, swimming = false): Promise<NetworkStage> {
         const boids = await createNetworkDecoder(device, slotCapacity, shaderSource);
         const snapshots: NetworkPresentation[] = [];
         const cameras: NetworkCamera[] = [];
@@ -69,7 +69,7 @@ export class NetworkStage {
                     snapshots.push(new NetworkPresentation(device, slotCapacity, bank));
                     cameras.push(new NetworkCamera(device));
                 }
-                interpolation = new NetworkInterpolation(device, snapshots[0], interpolate);
+                interpolation = new NetworkInterpolation(device, snapshots[0], interpolate, swimming);
                 const banks = snapshots.map((snapshot, index) => ({ boids: snapshot, camera: cameras[index],
                     interpolationBindGroup: index === 0 ? interpolation!.bindGroup : interpolation!.createBindGroup(snapshot) }));
                 stage = new NetworkStage(device, boids, slotCapacity, interpolation, banks);

@@ -1,9 +1,11 @@
 import { mat3, quat, vec3 } from 'wgpu-matrix';
-import { NETWORK_GEOMETRY_SCALE, NETWORK_HEADING_DEADBAND_STEPS, NETWORK_SCENE_UP } from '../config';
+import { NETWORK_GEOMETRY_SCALE, NETWORK_HEADING_DEADBAND_STEPS, NETWORK_SCENE_UP,
+    NETWORK_SWIM_START_Z, NETWORK_SWIM_TAIL_Z, NETWORK_SWIM_WAVE_RADIANS } from '../config';
 import localBoidsComputeRaw from './boids.wgsl?raw';
 import boidRenderRaw from './boids_render.wgsl?raw';
 import networkOrientationRaw from './network_orientation.wgsl?raw';
 import networkInterpolationRaw from './network_interpolation.wgsl?raw';
+import networkSwimmingRaw from './network_swimming.wgsl?raw';
 import networkBoidRenderRaw from './network_boid_render.wgsl?raw';
 import packetDecodeComputeRaw from './parse_packet_compute.wgsl?raw';
 
@@ -22,10 +24,17 @@ const NETWORK_DEFAULT_ORIENTATION: vec4<f32> = vec4f(${Array.from(defaultOrienta
 const NETWORK_GEOMETRY_SCALE: f32 = ${NETWORK_GEOMETRY_SCALE};
 const NETWORK_HEADING_DEADBAND_STEPS: f32 = ${NETWORK_HEADING_DEADBAND_STEPS}.0;
 `;
+const networkSwimmingConfiguration = `
+const NETWORK_SWIM_START_Z: f32 = ${NETWORK_SWIM_START_Z};
+const NETWORK_SWIM_TAIL_Z: f32 = ${NETWORK_SWIM_TAIL_Z};
+const NETWORK_SWIM_WAVE_RADIANS: f32 = ${NETWORK_SWIM_WAVE_RADIANS};
+const NETWORK_SWIM_TWO_PI: f32 = ${2 * Math.PI};
+`;
 
 export const localBoidsComputeSrc = localBoidsComputeRaw;
 export const boidRenderSrc = boidRenderRaw;
 export const networkOrientationSrc = networkConfiguration + '\n' + networkOrientationRaw;
 export const networkInterpolationSrc = networkOrientationSrc + '\n' + networkInterpolationRaw;
-export const networkBoidRenderSrc = networkInterpolationSrc + '\n' + networkBoidRenderRaw;
+export const networkSwimmingSrc = networkSwimmingConfiguration + '\n' + networkSwimmingRaw;
+export const networkBoidRenderSrc = networkInterpolationSrc + '\n' + networkSwimmingSrc + '\n' + networkBoidRenderRaw;
 export const packetDecodeComputeSrc = networkOrientationSrc + '\n' + packetDecodeComputeRaw;

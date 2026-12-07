@@ -1,4 +1,6 @@
+import { NETWORK_SWIM_AMPLITUDE } from '../config';
 import type { NetworkBoidBuffers } from '../renderers/networkBoidState';
+import { networkSwimmingPhase } from './networkSwimming';
 
 export interface NetworkInterpolationTiming {
     readonly completionTime: number | undefined;
@@ -12,11 +14,12 @@ export class NetworkInterpolation {
     private readonly buffer: GPUBuffer;
     private readonly uniforms = new Float32Array(4);
     private completionTime: number | undefined;
+    private swimmingOrigin: number | undefined;
     private interval = 0;
     private destroyed = false;
 
     constructor(private readonly device: GPUDevice, boids: NetworkBoidBuffers,
-        readonly enabled = true) {
+        readonly enabled = true, readonly swimming = false) {
         this.buffer = device.createBuffer({
             label: 'network interpolation uniforms',
             size: this.uniforms.byteLength,
@@ -74,6 +77,11 @@ export class NetworkInterpolation {
     update(time: number, timing: NetworkInterpolationTiming = this.timing): void {
         if (this.destroyed) throw new Error('Network interpolation has been destroyed');
         this.uniforms[0] = this.factor(time, timing);
+        this.swimmingOrigin ??= time;
+        // Animation is frame-driven even when I1 is off or holds its current endpoint.
+        // The existing vec4 remains one upload: I1 factor, phase, amplitude, reserved.
+        this.uniforms[1] = this.swimming ? networkSwimmingPhase(time, this.swimmingOrigin) : 0;
+        this.uniforms[2] = this.swimming ? NETWORK_SWIM_AMPLITUDE : 0;
         this.device.queue.writeBuffer(this.buffer, 0, this.uniforms);
     }
 
@@ -81,6 +89,7 @@ export class NetworkInterpolation {
         if (this.destroyed) return;
         this.destroyed = true;
         this.completionTime = undefined;
+        this.swimmingOrigin = undefined;
         this.interval = 0;
         this.buffer.destroy();
     }

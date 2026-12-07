@@ -12,6 +12,7 @@ import { createFishPackGeometry, FISH_PACK_INFO } from './assets/fishGeometry';
 import { NETWORK_GEOMETRY_SCALE, NETWORK_HEADING_DEADBAND_STEPS, NETWORK_SCENE_UP } from './config';
 import { checkedGpuWork } from './renderers/networkDecoder';
 import { NetworkStage } from './stage/networkStage';
+import { networkSwimmingReport, selectNetworkSwimming } from './stage/networkSwimming';
 import { packetDecodeComputeSrc } from './shaders/shaders';
 import type { CameraPose } from './network/sessionWire';
 
@@ -63,6 +64,8 @@ async function connect(): Promise<void> {
         throw new Error('interpolate must be 0 or 1 and specified only once');
     }
     const interpolate = interpolateParams[0] !== '0';
+    const swim = selectNetworkSwimming(params);
+    const swimming = networkSwimmingReport(swim);
     const orientation = {
         version: 1, representation: 'quaternion-xyzw', heading: 'decoded-displacement',
         transport: 'shortest-swing', roll: 'transport',
@@ -101,6 +104,7 @@ async function connect(): Promise<void> {
     addReportButton('Download session diagnostics (S1)', 'session-diagnostics.json', () => ({
         version: 1, renderer: 'webxr', benchmarkVariant: 'fish-pack-webxr-v1', orientation,
         mesh: { ...mesh, colorTargetFormat: colorTargetFormat ?? null },
+        swimming,
         interpolation: { enabled: interpolate, method: 'linear-position', timing: 'decode-completion-interval' },
         endpoint: endpoint.href, cameraIndex, slotCapacity: assignedCapacity, expectedClients,
         userAgent: navigator.userAgent, status: status.textContent,
@@ -112,6 +116,7 @@ async function connect(): Promise<void> {
         'network-benchmark.json', () => ({ version: 1, cameraIndex, slotCapacity: assignedCapacity, expectedClients, endpoint: endpoint.href,
             renderer: 'webxr', benchmarkVariant: 'fish-pack-webxr-v1', orientation,
             mesh: { ...mesh, colorTargetFormat: colorTargetFormat ?? null },
+            swimming,
             interpolation: { enabled: interpolate, method: 'linear-position', timing: 'decode-completion-interval' },
             frameSource: 'XRSession.requestAnimationFrame', completionSource: 'GPUQueue.onSubmittedWorkDone',
             packetTiming: 'decode-completion', byteScope: 'N1 simulation messages only',
@@ -250,7 +255,7 @@ async function connect(): Promise<void> {
             cameraInfo.textContent = `Camera ${assignment.cameraIndex} · ${assignment.slotCapacity.toLocaleString()} slots · ${assignment.expectedClients} participants`;
             status.textContent = 'Initializing decoder and renderer';
             diagnostics.mark('decoder-initialization-started', performance.now());
-            stage = await NetworkStage.create(gpu, assignment.slotCapacity, packetDecodeComputeSrc, interpolate);
+            stage = await NetworkStage.create(gpu, assignment.slotCapacity, packetDecodeComputeSrc, interpolate, swim);
             if (stopped || client?.closed) {
                 stage.dispose();
                 return;
@@ -266,8 +271,10 @@ async function connect(): Promise<void> {
             if (stopped) return;
             if (gpuFailure) throw new Error(gpuFailure);
             diagnostics.mark('render-pipeline-construction-completed', performance.now());
-            linkXRRenderer((pass, view, index, gravityView, aspect) => renderer?.drawXR(pass, view, index, gravityView, aspect) ?? false,
-                time => renderer?.prepareFrame(time));
+            linkXRRenderer(
+                (...args) => renderer?.drawXR(...args) ?? false,
+                time => renderer?.prepareFrame(time),
+            );
             if (!client?.closed) status.textContent = 'Ready · waiting for START';
         },
         onStarted: () => {

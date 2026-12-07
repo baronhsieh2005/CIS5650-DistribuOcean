@@ -50,7 +50,11 @@ fn makeNetworkBoidVertex(localPosition: vec3<f32>, color: vec3<f32>, boid: Netwo
 fn networkVertex(@builtin(instance_index) instance: u32, boid: NetworkBoidVertex, mesh: NetworkMeshVertex) -> VertexOutput {
     let slot = instance * NETWORK_SLOT_STEP + NETWORK_SLOT_OFFSET;
     let displayed = interpolateNetworkBoid(slot, NetworkBoidState(boid.positionAndActive, boid.orientationQuat));
-    return makeNetworkBoidVertex(mesh.position, mesh.color, displayed);
+    if (displayed.positionAndActive.w == 0.0) {
+        return makeNetworkBoidVertex(mesh.position, mesh.color, displayed);
+    }
+    let localPosition = networkSwimPosition(mesh.position, slot, interpolation.y, interpolation.z);
+    return makeNetworkBoidVertex(localPosition, mesh.color, displayed);
 }
 
 @fragment
